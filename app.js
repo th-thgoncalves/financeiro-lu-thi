@@ -34,7 +34,6 @@ const CORES_BLOCO = {
   "Outro":            "#8C8274",
 };
 
-// Cache em memória
 const CACHE_TTL_MS = 30 * 1000;
 const cacheMemoria = new Map();
 
@@ -248,6 +247,11 @@ const state = {
   quem: null, bloco: null, categoria: null, categoriaOutro: "",
   valor: "",
   parcelado: null, quantidadeParcelas: null,
+
+  // BLOCO B-5: entrada (parte paga à vista num parcelamento)
+  temEntrada: null,           // null = ainda não respondeu; false = sem entrada; true = com entrada
+  valorEntrada: "",           // valor digitado como entrada
+
   mesLancamento: null,
   pago: null, observacao: "",
   resumoMes: null,
@@ -256,7 +260,10 @@ const state = {
   editingIds: null,
   recentesMes: "todos", recentesBusca: "", recentesIniciado: false,
 };
-const TOTAL_STEPS = 8;
+
+// Wizard: 9 passos antes do sucesso quando tem entrada;
+// se não tiver, alguns são pulados dinamicamente.
+const TOTAL_STEPS = 9;
 
 const screenWrap = document.getElementById("screenWrap");
 const backBtn = document.getElementById("backBtn");
@@ -288,6 +295,8 @@ function resetState() {
   state.quem = null; state.bloco = null; state.categoria = null; state.categoriaOutro = "";
   state.valor = "";
   state.parcelado = null; state.quantidadeParcelas = null;
+  state.temEntrada = null;
+  state.valorEntrada = "";
   state.mesLancamento = null;
   state.pago = null; state.observacao = "";
   state.editingId = null; state.editingMeta = null;
@@ -309,7 +318,7 @@ function updateProgress() {
     dot.classList.toggle("active", isWizard && n === state.step);
     dot.classList.toggle("done",   isWizard && n < state.step);
   });
-  backBtn.hidden = state.screen === "home" || (state.screen === "wizard" && state.step === 9);
+  backBtn.hidden = state.screen === "home" || (state.screen === "wizard" && state.step === 10);
   if (casaBtn) casaBtn.disabled = state.screen === "home";
 }
 
@@ -328,10 +337,12 @@ function render() {
     case 4: renderValor(); break;
     case 5: renderParcelado(); break;
     case 6: renderQuantidadeParcelas(); break;
-    case 7: renderMesLancamento(); break;
-    case 8: renderStatus(); break;
-    case 9: renderObservacao(); break;
-    case 10: renderSucesso(); break;
+    case 7: renderTemEntrada(); break;       // B-5
+    case 8: renderValorEntrada(); break;     // B-5
+    case 9: renderMesLancamento(); break;
+    case 10: renderStatus(); break;
+    case 11: renderObservacao(); break;
+    case 12: renderSucesso(); break;
   }
 }
 
@@ -552,7 +563,8 @@ function renderParcelado() {
   bn.innerHTML = `Não, é à vista<span class="tile-hint">Valor único, cai em um mês só</span>`;
   bn.addEventListener("click", () => {
     state.parcelado = false; state.quantidadeParcelas = null;
-    goToStep(7);
+    state.temEntrada = false; state.valorEntrada = "";
+    goToStep(9); // pula direto pro mês
   });
   grid.appendChild(bn);
 }
@@ -596,18 +608,135 @@ function renderQuantidadeParcelas() {
     nextBtn.disabled = false;
   }
   atualizarResumo();
-  nextBtn.addEventListener("click", () => goToStep(7));
+  nextBtn.addEventListener("click", () => goToStep(7)); // vai pro passo "tem entrada?"
 }
 
+// ============================================================
+// BLOCO B-5: passo 7 — tem entrada?
+// ============================================================
+function renderTemEntrada() {
+  const el = screenEl(`
+    <h2 class="screen-title">Alguma parte já foi paga à vista?</h2>
+    <p class="screen-sub">
+      Se a compra teve uma entrada (parte paga na hora) e só o restante ficou parcelado, escolha "Sim".
+    </p>
+    <div class="tile-grid" id="entradaGrid" style="gap:12px;"></div>
+  `);
+  const grid = el.querySelector("#entradaGrid");
+
+  const bs = document.createElement("button");
+  bs.className = "tile tile-variavel";
+  bs.innerHTML = `Sim, teve entrada<span class="tile-hint">Uma parte foi paga à vista</span>`;
+  bs.addEventListener("click", () => {
+    state.temEntrada = true;
+    state.valorEntrada = state.valorEntrada || "";
+    goToStep(8);
+  });
+  grid.appendChild(bs);
+
+  const bn = document.createElement("button");
+  bn.className = "tile tile-fixa";
+  bn.innerHTML = `Não, foi tudo parcelado<span class="tile-hint">Só o parcelamento mesmo</span>`;
+  bn.addEventListener("click", () => {
+    state.temEntrada = false;
+    state.valorEntrada = "";
+    goToStep(9); // pula direto pro mês
+  });
+  grid.appendChild(bn);
+}
+
+// ============================================================
+// BLOCO B-5: passo 8 — quanto foi a entrada?
+// ============================================================
+function renderValorEntrada() {
+  const valorTotal = parseValor(state.valor);
+  const el = screenEl(`
+    <h2 class="screen-title">Quanto já foi pago?</h2>
+    <div class="value-context">Total da compra: <strong>R$ ${formatarMoeda(valorTotal)}</strong></div>
+    <div class="value-display">
+      <div class="value-row">
+        <span class="value-prefix">R$</span>
+        <input type="text" inputmode="decimal" class="value-input" id="entradaInput" placeholder="0,00" />
+      </div>
+    </div>
+    <div id="restanteInfo"></div>
+    <button class="btn-primary" id="entradaNext" disabled>Continuar</button>
+  `);
+  const input = el.querySelector("#entradaInput");
+  const nextBtn = el.querySelector("#entradaNext");
+  const restanteInfo = el.querySelector("#restanteInfo");
+
+  input.value = state.valorEntrada || "";
+  input.focus();
+
+  function atualizar() {
+    const entrada = parseValor(input.value);
+    const restante = valorTotal - entrada;
+
+    if (entrada <= 0) {
+      restanteInfo.innerHTML = "";
+      nextBtn.disabled = true;
+      return;
+    }
+    if (restante <= 0) {
+      restanteInfo.innerHTML = `
+        <div class="error-banner">
+          A entrada não pode ser maior ou igual ao total. Diminua o valor.
+        </div>
+      `;
+      nextBtn.disabled = true;
+      return;
+    }
+
+    const valores = calcularParcelas(restante, state.quantidadeParcelas);
+    const primeiro = valores[0];
+    const ultimo = valores[valores.length - 1];
+    const detalheParcela = primeiro === ultimo
+      ? `${state.quantidadeParcelas}x de R$ ${formatarMoeda(primeiro)}`
+      : `${state.quantidadeParcelas}x de R$ ${formatarMoeda(primeiro)} (última R$ ${formatarMoeda(ultimo)})`;
+
+    restanteInfo.innerHTML = `
+      <div class="parcela-resumo" style="margin-top:12px;">
+        Restante a parcelar: <strong>R$ ${formatarMoeda(restante)}</strong><br>
+        <span style="font-size:12px; display:block; margin-top:6px;">
+          ${detalheParcela}
+        </span>
+      </div>
+    `;
+    nextBtn.disabled = false;
+  }
+
+  input.addEventListener("input", () => {
+    input.value = input.value.replace(/[^0-9,\.]/g, "");
+    state.valorEntrada = input.value;
+    atualizar();
+  });
+
+  atualizar();
+  nextBtn.addEventListener("click", () => goToStep(9));
+}
+
+// ============================================================
+// Passo 9 — quando (mês da 1ª parcela / mês da entrada / mês único)
+// ============================================================
 function renderMesLancamento() {
   const isReceita = state.bloco === "Receita";
   const parcelado = state.parcelado === true;
-  const titulo = parcelado ? "Quando vence a primeira parcela?"
-    : (isReceita ? "Quando você vai receber?" : "Quando é pra pagar?");
-  const sub = parcelado
-    ? "Normalmente no mês seguinte (fatura do cartão). Escolha conforme o caso."
-    : (isReceita ? "Escolha o mês em que esse valor deve entrar na conta."
-                 : "Escolha o mês em que essa despesa deve ser paga.");
+  const temEntrada = parcelado && state.temEntrada === true;
+
+  let titulo, sub;
+  if (temEntrada) {
+    titulo = "Quando foi a entrada?";
+    sub = "A 1ª parcela vence automaticamente no mês seguinte.";
+  } else if (parcelado) {
+    titulo = "Quando vence a primeira parcela?";
+    sub = "Normalmente no mês seguinte (fatura do cartão). Escolha conforme o caso.";
+  } else {
+    titulo = isReceita ? "Quando você vai receber?" : "Quando é pra pagar?";
+    sub = isReceita
+      ? "Escolha o mês em que esse valor deve entrar na conta."
+      : "Escolha o mês em que essa despesa deve ser paga.";
+  }
 
   const el = screenEl(`
     <h2 class="screen-title">${titulo}</h2>
@@ -620,7 +749,11 @@ function renderMesLancamento() {
   const meses = gerarMesesLancamento();
 
   if (!state.mesLancamento) {
-    state.mesLancamento = parcelado ? meses[1] : meses[0];
+    // Se tem entrada, sugere o mês atual; senão, o próximo (para parcelamento)
+    // ou o atual (para à vista).
+    if (temEntrada) state.mesLancamento = meses[0];
+    else if (parcelado) state.mesLancamento = meses[1];
+    else state.mesLancamento = meses[0];
   }
   meses.forEach((mes) => {
     const b = document.createElement("button");
@@ -637,21 +770,37 @@ function renderMesLancamento() {
     container.appendChild(b);
   });
   nextBtn.disabled = !state.mesLancamento;
-  nextBtn.addEventListener("click", () => goToStep(8));
+  nextBtn.addEventListener("click", () => goToStep(10));
 }
 
+// ============================================================
+// Passo 10 — já foi pago/recebido?
+// ============================================================
 function renderStatus() {
   const isReceita = state.bloco === "Receita";
   const parcelado = state.parcelado === true;
-  const pergunta = isReceita ? "Esse valor já entrou na conta?" : "Essa despesa já foi paga?";
-  const sim = isReceita ? "Sim, já recebido" : "Sim, já paguei";
-  const nao = isReceita ? "Ainda não" : "Ainda não paguei";
+  const temEntrada = parcelado && state.temEntrada === true;
   const futuro = state.mesLancamento && state.mesLancamento.offset > 0;
+
+  let pergunta, sim, nao;
+  if (temEntrada) {
+    pergunta = "A entrada já foi paga?";
+    sim = isReceita ? "Sim, já recebi a entrada" : "Sim, já paguei a entrada";
+    nao = isReceita ? "Ainda não recebi" : "Ainda não paguei";
+  } else {
+    pergunta = isReceita ? "Esse valor já entrou na conta?" : "Essa despesa já foi paga?";
+    sim = isReceita ? "Sim, já recebido" : "Sim, já paguei";
+    nao = isReceita ? "Ainda não" : "Ainda não paguei";
+  }
 
   let aviso = "";
   if (state.editingEscopo && (state.editingEscopo === "todas" || state.editingEscopo === "estaEFuturas")) {
     aviso = `<div class="error-banner" style="background: var(--gold-tint); border-color: var(--gold); color: var(--ink);">
       Você está editando <strong>${state.editingIds ? state.editingIds.length : ""} parcelas</strong> em grupo. O status abaixo será aplicado a <strong>todas</strong>.
+    </div>`;
+  } else if (temEntrada) {
+    aviso = `<div class="error-banner" style="background: var(--gold-tint); border-color: var(--gold); color: var(--ink);">
+      Só a <strong>entrada</strong> usa a resposta abaixo. As <strong>${state.quantidadeParcelas} parcelas</strong> futuras entram automaticamente como pendentes.
     </div>`;
   } else if (parcelado) {
     aviso = `<div class="error-banner" style="background: var(--gold-tint); border-color: var(--gold); color: var(--ink);">
@@ -673,23 +822,26 @@ function renderStatus() {
   const bs = document.createElement("button");
   bs.className = "tile tile-fixa";
   bs.textContent = sim;
-  bs.addEventListener("click", () => { state.pago = true; goToStep(9); });
+  bs.addEventListener("click", () => { state.pago = true; goToStep(11); });
   grid.appendChild(bs);
 
   const bn = document.createElement("button");
   bn.className = "tile tile-cartao";
   bn.textContent = nao;
-  bn.addEventListener("click", () => { state.pago = false; goToStep(9); });
+  bn.addEventListener("click", () => { state.pago = false; goToStep(11); });
   grid.appendChild(bn);
 }
 
+// ============================================================
+// Passo 11 — observação + salvar
+// ============================================================
 function renderObservacao() {
   const categoriaLabel = state.categoria === "Outro" ? state.categoriaOutro : state.categoria;
   const valorFormatado = parseValor(state.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
   const isReceita = state.bloco === "Receita";
-  const statusLabel = state.pago
-    ? (isReceita ? "Recebido" : "Pago")
-    : (isReceita ? "A receber" : "Pendente");
+  const parcelado = state.parcelado === true;
+  const temEntrada = parcelado && state.temEntrada === true;
+
   const titulo = state.editingId ? "Confirmar alterações" : "Confirmar lançamento";
   const botao  = state.editingId ? "Salvar alterações" : "Salvar lançamento";
 
@@ -697,8 +849,33 @@ function renderObservacao() {
   const mesTag = state.mesLancamento && state.mesLancamento.offset > 0
     ? ` · <em style="color: var(--gold);">${mesLabel}</em>` : "";
 
+  // Monta os chips
+  let statusChip = "";
+  if (temEntrada) {
+    const statusEntrada = state.pago ? "entrada paga" : "entrada pendente";
+    statusChip = `<span class="chip">${statusEntrada}${mesTag}</span>`;
+  } else {
+    const statusLabel = state.pago
+      ? (isReceita ? "Recebido" : "Pago")
+      : (isReceita ? "A receber" : "Pendente");
+    statusChip = `<span class="chip">${statusLabel}${mesTag}</span>`;
+  }
+
   let parcelaTag = "";
-  if (state.parcelado && state.quantidadeParcelas) {
+  if (temEntrada) {
+    const entrada = parseValor(state.valorEntrada);
+    const restante = parseValor(state.valor) - entrada;
+    const valores = calcularParcelas(restante, state.quantidadeParcelas);
+    const primeiro = valores[0];
+    const ultimo = valores[valores.length - 1];
+    const detalhe = primeiro === ultimo
+      ? `${state.quantidadeParcelas}x de R$ ${formatarMoeda(primeiro)}`
+      : `${state.quantidadeParcelas}x de R$ ${formatarMoeda(primeiro)} (última R$ ${formatarMoeda(ultimo)})`;
+    parcelaTag = `
+      <span class="chip"><strong>Entrada: R$ ${formatarMoeda(entrada)}</strong></span>
+      <span class="chip">+ ${detalhe}</span>
+    `;
+  } else if (parcelado && state.quantidadeParcelas) {
     const valores = calcularParcelas(parseValor(state.valor), state.quantidadeParcelas);
     const primeiro = valores[0];
     const ultimo = valores[valores.length - 1];
@@ -728,7 +905,7 @@ function renderObservacao() {
       <span class="chip"><strong>R$ ${valorFormatado}</strong></span>
       ${parcelaTag}
       ${escopoTag}
-      <span class="chip">${statusLabel}${mesTag}</span>
+      ${statusChip}
     </div>
     <div id="duplicadoSlot"></div>
     <div id="orcamentoSlot"></div>
@@ -809,6 +986,7 @@ async function salvar(button, errorSlot) {
   try {
     if (SCRIPT_URL.includes("COLE_AQUI")) throw new Error("O app ainda não foi conectado à planilha.");
 
+    // ---------- Edição em lote ----------
     if (state.editingEscopo && state.editingIds && state.editingIds.length > 0) {
       if (state.editingEscopo === "cancelarRestante") {
         const json = await fetch(SCRIPT_URL, {
@@ -817,7 +995,7 @@ async function salvar(button, errorSlot) {
         }).then((r) => r.json());
         if (json.status !== "ok") throw new Error(json.message || "Falha ao cancelar parcelamento.");
         cacheInvalida();
-        goToStep(10); return;
+        goToStep(12); return;
       }
 
       const payload = {
@@ -836,9 +1014,10 @@ async function salvar(button, errorSlot) {
       }).then((r) => r.json());
       if (json.status !== "ok") throw new Error(json.message || "Falha ao editar em lote.");
       cacheInvalida();
-      goToStep(10); return;
+      goToStep(12); return;
     }
 
+    // ---------- Edição individual ----------
     if (state.editingId) {
       const dataISO = state.mesLancamento ? montarDataAlvo(state.mesLancamento) : state.editingMeta.dataISO;
       const payload = {
@@ -853,9 +1032,70 @@ async function salvar(button, errorSlot) {
       }).then((r) => r.json());
       if (json.status !== "ok") throw new Error(json.message || "A planilha recusou a alteração.");
       cacheInvalida();
-      goToStep(10); return;
+      goToStep(12); return;
     }
 
+    // ---------- Criação parcelada COM entrada (B-5) ----------
+    if (state.parcelado && state.quantidadeParcelas > 1 && state.temEntrada === true) {
+      const total = parseValor(state.valor);
+      const entrada = parseValor(state.valorEntrada);
+      const restante = total - entrada;
+      const valores = calcularParcelas(restante, state.quantidadeParcelas);
+
+      // Datas: entrada no mês escolhido; 1ª parcela no mês seguinte
+      const dataEntrada = montarDataAlvo(state.mesLancamento);
+      const mesBaseParcelas = {
+        ano: state.mesLancamento.ano,
+        mesIndex: state.mesLancamento.mesIndex,
+        offset: state.mesLancamento.offset,
+      };
+      const datasParcelas = gerarDatasParcelas(
+        { ano: mesBaseParcelas.ano, mesIndex: mesBaseParcelas.mesIndex + 1, offset: mesBaseParcelas.offset + 1 },
+        state.quantidadeParcelas
+      );
+
+      // Monta o lote: entrada + N parcelas
+      const itens = [];
+
+      // Entrada (sem marcação de parcela)
+      itens.push({
+        data: dataEntrada,
+        hora,
+        quem: state.quem,
+        bloco: state.bloco,
+        categoria: categoriaFinal,
+        valor: entrada,
+        pago: state.pago ? "Sim" : "Não",
+        observacao: state.observacao,
+        parcela: "",
+      });
+
+      // Parcelas (todas pendentes)
+      datasParcelas.forEach((dataISO, i) => {
+        const numero = i + 1;
+        itens.push({
+          data: dataISO,
+          hora,
+          quem: state.quem,
+          bloco: state.bloco,
+          categoria: categoriaFinal,
+          valor: valores[i],
+          pago: "Não",
+          observacao: state.observacao,
+          parcela: `${numero}/${state.quantidadeParcelas}`,
+        });
+      });
+
+      const json = await fetch(SCRIPT_URL, {
+        method: "POST", headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ action: "criarLote", itens }),
+      }).then((r) => r.json());
+      if (json.status !== "ok") throw new Error(json.message || "A planilha recusou o lançamento.");
+      cacheInvalida();
+      goToStep(12); return;
+    }
+
+    // ---------- Criação parcelada SEM entrada (fluxo antigo) ----------
     if (state.parcelado && state.quantidadeParcelas > 1) {
       const valorTotal = parseValor(state.valor);
       const valores = calcularParcelas(valorTotal, state.quantidadeParcelas);
@@ -876,9 +1116,10 @@ async function salvar(button, errorSlot) {
       }).then((r) => r.json());
       if (json.status !== "ok") throw new Error(json.message || "A planilha recusou o parcelamento.");
       cacheInvalida();
-      goToStep(10); return;
+      goToStep(12); return;
     }
 
+    // ---------- Criação à vista ----------
     const dataISO = state.mesLancamento ? montarDataAlvo(state.mesLancamento) : now.toISOString().split("T")[0];
     const payload = {
       data: dataISO, hora, quem: state.quem, bloco: state.bloco,
@@ -891,7 +1132,7 @@ async function salvar(button, errorSlot) {
     }).then((r) => r.json());
     if (json.status !== "ok") throw new Error(json.message || "A planilha recusou o lançamento.");
     cacheInvalida();
-    goToStep(10);
+    goToStep(12);
   } catch (err) {
     errorSlot.innerHTML = `<div class="error-banner">Não deu pra salvar: ${err.message}</div>`;
     button.disabled = false;
@@ -902,12 +1143,17 @@ async function salvar(button, errorSlot) {
 function renderSucesso() {
   const foiEdicao = !!state.editingId || !!state.editingEscopo;
   const foiParcelado = state.parcelado && state.quantidadeParcelas > 1;
+  const foiComEntrada = foiParcelado && state.temEntrada === true;
   const foiCancelamento = state.editingEscopo === "cancelarRestante";
 
   let titulo = "Lançamento salvo!";
   let detalhe = "Já foi direto pra planilha.";
   if (foiCancelamento) { titulo = "Parcelamento cancelado"; detalhe = "As parcelas restantes viraram lançamentos normais."; }
   else if (foiEdicao) { titulo = "Lançamento atualizado!"; detalhe = "As alterações já foram pra planilha."; }
+  else if (foiComEntrada) {
+    titulo = "Entrada e parcelas salvas!";
+    detalhe = `A entrada foi registrada e ${state.quantidadeParcelas} parcelas foram criadas.`;
+  }
   else if (foiParcelado) { titulo = "Parcelamento salvo!"; detalhe = `${state.quantidadeParcelas} parcelas foram criadas, uma por mês.`; }
 
   const el = screenEl(`
@@ -1384,7 +1630,6 @@ async function carregarConfigCategorias(container) {
 
   try {
     if (SCRIPT_URL.includes("COLE_AQUI")) throw new Error("O app ainda não foi conectado à planilha.");
-    // Força recarregar do servidor
     await carregarCategorias(true);
 
     if (!CATEGORIAS_REMOTAS) {
@@ -1418,7 +1663,6 @@ async function carregarConfigCategorias(container) {
 
     container.innerHTML = html;
 
-    // Liga os event listeners
     container.querySelectorAll('[data-acao="renomear"]').forEach((btn) => {
       btn.addEventListener("click", () => {
         modalRenomearCategoria(btn.dataset.bloco, btn.dataset.categoria, container);
@@ -1465,7 +1709,6 @@ function escapeHtml(s) {
 }
 function escapeAttr(s) { return escapeHtml(s); }
 
-// ---------- Modais ----------
 function modalCriarCategoria(bloco, containerAtualizar) {
   const overlay = document.createElement("div");
   overlay.className = "modal-overlay";
@@ -1770,11 +2013,12 @@ function duplicarItem(item) {
   state.pago = false;
   state.observacao = item.observacao || "";
   state.parcelado = false;
+  state.temEntrada = false;
   const [ano, mesNum] = item.dataISO.split("-").map(Number);
   const hoje = new Date();
   const offset = (ano - hoje.getFullYear()) * 12 + ((mesNum - 1) - hoje.getMonth());
   state.mesLancamento = { label: `${MESES_PT[mesNum - 1]} de ${ano}`, ano, mesIndex: mesNum - 1, offset };
-  goToStep(9);
+  goToStep(11);
 }
 
 function iniciarEdicao(item, todosItens) {
@@ -1801,8 +2045,9 @@ function editarAvulso_(item) {
   state.pago = !!item.pago;
   state.observacao = item.observacao || "";
   state.parcelado = false;
+  state.temEntrada = false;
   state.quantidadeParcelas = null;
-  goToStep(9);
+  goToStep(11);
 }
 
 function abrirModalEscopoEdicao(item, todosItens) {
@@ -1913,9 +2158,10 @@ function abrirWizardEdicaoLote_(item, ids, escopo) {
   state.pago = !!item.pago;
   state.observacao = item.observacao || "";
   state.parcelado = true;
+  state.temEntrada = false;
   state.quantidadeParcelas = null;
 
-  goToStep(9);
+  goToStep(11);
 }
 
 function encontrarIrmaos(item, todosItens) {
