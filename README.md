@@ -1,17 +1,3 @@
-Perfeito! Preparei o README completo, atualizado e revisado. Fiz as seguintes mudanças principais:
-
-- ✅ Atualizei a versão do `service-worker.js` para `v15`
-- ✅ Removi o aviso sobre "busca binária" (não é mais usada)
-- ✅ Adicionei a seção explicando a proteção da coluna Parcela (aspa simples)
-- ✅ Atualizei a seção de "Solução de problemas" com o novo cenário
-- ✅ Adicionei uma seção nova: **"⚠️ Regra de ouro da planilha"** sobre a formatação da coluna J
-- ✅ Ajustei o sumário e o histórico de versões
-- ✅ Deixei a seção de "Manutenção" mais precisa
-
----
-
-### 📄 Arquivo: `README.md` (Completo e Atualizado)
-
 Copie todo o conteúdo abaixo e substitua o seu `README.md` atual:
 
 ```markdown
@@ -50,10 +36,12 @@ visualização (com cache), e tem backup automático no Drive.
 Em poucas palavras:
 
 - **Lançamento rápido**: 8 toques e um valor → salvo direto na planilha
-- **Resumo do mês**: entradas, saídas, saldo previsto e saldo real (o que já foi pago/recebido), por categoria
+- **Resumo do mês**: entradas, saídas, saldo previsto e saldo real, por categoria, com filtro por pessoa (Casal / Lu / Thi)
+- **Dashboard anual**: gráfico de linha dos últimos 12 meses (entradas, saídas, saldo), comparativo mês a mês e cards de destaques
 - **Orçamento por categoria**: define limite e o app avisa quando está perto de estourar
 - **Parcelamento**: compras em 2x até 24x, uma parcela caindo por mês
 - **Edição e exclusão**: pelo próprio celular, sem abrir a planilha
+- **Desfazer rápido**: se errou o lançamento, tem um botão "Desfazer" na tela de sucesso
 - **Backup automático**: toda madrugada de domingo, uma cópia da planilha vai pro Drive
 - **E-mail mensal**: no dia 1, um resumo do mês anterior chega no e-mail de vocês
 - **Performance**: cache no servidor e no app, para as respostas serem rápidas
@@ -94,7 +82,7 @@ A pasta `google-apps-script/` fica só no seu computador — ela não vai pro Gi
 ```
 
 - O **app** (HTML/CSS/JS) é hospedado pelo GitHub Pages — só arquivos estáticos, rápido e grátis.
-- O **Apps Script** recebe os lançamentos e devolve consultas (resumo, categorias, recentes).
+- O **Apps Script** recebe os lançamentos e devolve consultas (resumo, categorias, recentes, histórico).
 - A **planilha** é onde os dados moram de verdade. Vocês continuam donos dela.
 
 Nenhum dado passa por servidor de terceiros — só Google.
@@ -224,9 +212,11 @@ O app **não usa mais busca binária** (isso era um problema da versão antiga),
 ### Tela inicial
 
 - **+ Novo lançamento** — abre o wizard
-- **📊 Ver resumo do mês** — totais por mês, com barra de orçamento por categoria
-- **🕘 Últimos lançamentos** — lista os últimos 30, com filtro por mês e busca
+- **📊 Ver resumo do mês** — totais por mês, com barra de orçamento por categoria e filtro por pessoa
+- **🕘 Últimos lançamentos** — lista os últimos 30, com filtro por mês, busca e filtro por pessoa
 - **💾 Fazer backup agora** — cria uma cópia da planilha no Drive na hora
+- **📈 Dashboard** — gráficos dos últimos 12 meses (acessível pelo botão ao lado da engrenagem)
+- **⚙️ Gerenciar Categorias** — tela de edição de categorias (acessível pelo botão ao lado do dashboard)
 
 No topo, tem um botão **🏠** que volta pra tela inicial de qualquer lugar (com confirmação se você estiver no meio de um lançamento).
 
@@ -242,14 +232,24 @@ No topo, tem um botão **🏠** que volta pra tela inicial de qualquer lugar (co
 8. **Quando** (mês da 1ª parcela, ou mês único)
 9. **Já foi pago/recebido?** (Sim / Não)
 10. **Observação** (opcional) e confirmação
-11. **Sucesso**
+11. **Sucesso** (com botão "Desfazer" se não for edição)
 
 Se for parcelado, cada parcela vira uma linha na planilha, com uma data por mês, e a coluna "Parcela" preenchida (ex: `1/6`, `2/6`…). Apenas a **primeira** parcela herda a resposta de "já foi pago"; as seguintes nascem sempre como **pendentes**.
 
 Se tiver entrada (B-5), a entrada vira uma linha avulsa (com a data do mês escolhido), e as parcelas do restante começam no mês seguinte.
 
+### Botão "Desfazer" (Feature 2)
+
+Ao salvar um lançamento (que não seja edição), a tela de sucesso mostra um botão **"↩️ Desfazer (excluir este lançamento)"**. Ele:
+- Identifica o lançamento recém-criado (avulso, pela data/hora/categoria; ou parcelado, pelo `grupoId`).
+- Remove da planilha com confirmação.
+- Volta pra home.
+
+Isso é útil pra quando você digita errado (ex: 1200 em vez de 120) e quer refazer rapidinho.
+
 ### Últimos lançamentos — ações
 
+- **Filtro por pessoa** — toggle "Casal / Lu / Thi" acima do filtro de mês
 - **Marcar pago / Desfazer pago** — muda o status, com um toque
 - **Duplicar** — abre o wizard já preenchido (bom pra contas fixas)
 - **Editar** — abre o wizard com os dados atuais
@@ -258,6 +258,30 @@ Se tiver entrada (B-5), a entrada vira uma linha avulsa (com a data do mês esco
 - **Excluir**
   - Se for avulso, exclui direto (com confirmação)
   - Se for parcela, pergunta: **só esta** ou **todo o parcelamento** (exclui as pendentes, preserva as pagas)
+
+### Resumo do mês — filtro por pessoa (Feature 4)
+
+No topo do Resumo, há um toggle "Casal / Lu / Thi". Ao trocar:
+- Os cards de Entradas/Saídas e os chips de Saldo são recalculados.
+- A lista de categorias e o gráfico de pizza também são filtrados.
+- O export CSV respeita o filtro (exporta só da pessoa escolhida).
+
+### Dashboard (Feature 8)
+
+Acessível pelo botão **📈** na home (ao lado da engrenagem). Mostra:
+
+- **Toggle "Casal / Lu / Thi"** no topo.
+- **4 cards de resumo**: Total gasto (12m), Média mensal, Melhor mês (maior saldo), Pior mês (menor saldo).
+- **Gráfico de linha** (SVG puro) com Entradas, Saídas e Saldo dos últimos 12 meses, com linha do zero em destaque.
+- **Comparativo de categorias**: barras horizontais com o total de saídas de cada mês (do mais recente pro mais antigo).
+- **Destaques do ano**: 4 cards (Total de saídas, Total de entradas, Média de saídas, Meses com dados).
+
+### Aviso de edição manual em Categorias (Feature 1)
+
+Se você editar a aba **Categorias** direto na planilha (em vez de usar o app no celular), o script mostra um `toast` no canto da tela:
+> "Você editou a aba Categorias direto na planilha. Os lançamentos antigos NÃO são atualizados automaticamente. Se precisar, corrija os lançamentos ou use o app no celular (tela ⚙️ Gerenciar categorias) para renomear com segurança."
+
+**Por que isso?** O app, quando renomeia uma categoria, também atualiza todos os lançamentos antigos com aquela categoria. A edição manual na planilha **não faz isso**, o que pode deixar lançamentos órfãos. O aviso é só um lembrete — não bloqueia nada.
 
 ### Backup automático
 
@@ -297,6 +321,10 @@ Solução:
 3. Nas linhas que já estão bagunçadas, digite por cima o valor certo (ex: `1/6`, `2/6`).
 
 O app já está protegido contra isso (envia com aspa simples e o script ignora datas na leitura), mas a planilha fica mais limpa e organizada se você fizer o ajuste uma vez.
+
+### "Você editou a aba Categorias direto na planilha" (toast)
+
+Isso é a Feature 1 funcionando. Significa que você renomeou/adicionou/excluiu uma categoria direto na planilha, em vez de usar o app no celular. Os lançamentos antigos **não foram atualizados** automaticamente. Se quiser renomear com segurança, use o app (⚙️ → Renomear).
 
 ### "Não deu pra salvar: The string did not match the expected pattern."
 
@@ -346,13 +374,13 @@ Vá na aba **Config** da planilha e preencha `email_1` e/ou `email_2`.
 
 - **Nada no dia a dia.** O app cuida de tudo.
 - **Ao editar `Code.gs`:** republicar uma **Nova versão** da implantação (Implantar > Gerenciar implantações > lápis > Nova versão).
-- **Ao editar `app.js` / `style.css` / `index.html`:** subir pro GitHub. E sempre que subir, **bumpar a versão do `CACHE_NAME` no `service-worker.js`** (ex: `v15` → `v16`), senão o celular pode continuar rodando a versão antiga em cache. Depois de subir, feche o app por completo no celular e reabra.
+- **Ao editar `app.js` / `style.css` / `index.html`:** subir pro GitHub. E sempre que subir, **bumpar a versão do `CACHE_NAME` no `service-worker.js`** (ex: `v17` → `v18`), senão o celular pode continuar rodando a versão antiga em cache. Depois de subir, feche o app por completo no celular e reabra.
 
 ### Categorias e orçamentos
 
 Mudam direto na planilha, sem subir nada:
 
-- **Categorias**: edite a aba "Categorias" (Bloco + Categoria)
+- **Categorias**: edite a aba "Categorias" (Bloco + Categoria) — mas prefira o app no celular, que atualiza os lançamentos antigos automaticamente
 - **Orçamentos**: edite a aba "Orçamentos" (Bloco + Categoria + Limite)
 - **Avisos**: edite a aba "Config" (e-mails e chaves liga/desliga)
 
@@ -401,4 +429,3 @@ Nenhuma dependência externa. Nada de bibliotecas pesadas. Nenhum custo mensal.
 ## Licença
 
 Projeto pessoal de Lu & Thi. Sem licença formal — use como referência se quiser, mas não é uma biblioteca pública.
-```
