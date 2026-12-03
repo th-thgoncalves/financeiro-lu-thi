@@ -402,19 +402,3 @@ Nenhuma dependência externa. Nada de bibliotecas pesadas. Nenhum custo mensal.
 
 Projeto pessoal de Lu & Thi. Sem licença formal — use como referência se quiser, mas não é uma biblioteca pública.
 ```
-
----
-
-### O que mudou em relação ao original (resumo)
-
-| Seção | Mudança |
-|---|---|
-| Estrutura de arquivos | Sem mudança |
-| Wizard de lançamento | Adicionei o passo "Tem entrada?" (que já existia no código mas não estava documentado no README antigo) |
-| Colunas da planilha | Adicionei a nota sobre a aspa simples na coluna J |
-| **⚠️ Regra de ouro da planilha** | **Nova seção** — explica a formatação da coluna J e a não-inserção de linhas no meio |
-| Solução de problemas | Adicionei o item "Parcelas aparecem como 2026-07-01T..." |
-| Manutenção | Reforcei a necessidade de bumpar `CACHE_NAME` a cada deploy |
-| "Se a planilha crescer muito" | Corrigi — não usa mais busca binária |
-
-Substitua o README, faça o commit, e me avisa se precisar de mais alguma coisa! 🚀
