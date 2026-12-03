@@ -92,23 +92,6 @@ button {
   justify-self: start;
 }
 
-.header-spacer { width: 40px; }
-
-.resumo-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  font-size: 17px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  justify-self: end;
-}
-
-.resumo-btn:active { transform: scale(0.95); }
-
 .casa-btn {
   width: 40px;
   height: 40px;
@@ -471,6 +454,30 @@ button {
   font-size: 14px;
   color: var(--ink-soft);
   max-width: 280px;
+}
+
+/* FEATURE 2: Botão desfazer */
+.btn-desfazer {
+  margin-top: 8px;
+  border: 1px solid var(--gold);
+  background: var(--gold-tint);
+  color: var(--ink);
+  border-radius: var(--radius-md);
+  padding: 12px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-body);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.btn-desfazer:active { transform: scale(0.97); }
+
+.btn-desfazer:disabled {
+  opacity: 0.6;
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1030,7 +1037,7 @@ input[type="search"].search-input::-webkit-search-cancel-button {
 .skeleton-mes .skeleton.mes-tag  { width: 60px; height: 11px; }
 
 /* ============================================================
-   GRÁFICO DE GASTOS
+   GRÁFICO DE GASTOS (Resumo)
    ============================================================ */
 
 .grafico-secao {
@@ -1222,6 +1229,7 @@ input[type="search"].search-input::-webkit-search-cancel-button {
 .tile-config {
   display: flex;
   justify-content: center;
+  gap: 14px;
   margin-top: auto;      /* Empurra pro rodapé da tela */
   padding-top: 24px;     /* Respiro em telas pequenas */
 }
@@ -1337,4 +1345,123 @@ input[type="search"].search-input::-webkit-search-cancel-button {
   padding: 40px 0;
   color: var(--ink-soft);
   font-size: 14px;
+}
+
+/* ============================================================
+   FEATURE 3 e 4: TOGGLE "QUEM" (Casal / Lu / Thi)
+   ============================================================ */
+
+.toggle-quem {
+  display: flex;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px;
+  gap: 4px;
+}
+
+.toggle-quem-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  border-radius: 999px;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-body);
+  color: var(--ink-soft);
+  min-height: 36px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.toggle-quem-btn.active {
+  background: var(--teal-dark);
+  color: var(--paper);
+}
+
+.toggle-quem-btn:active { transform: scale(0.97); }
+
+/* ============================================================
+   FEATURE 8: DASHBOARD
+   ============================================================ */
+
+.dashboard-grafico-linha-wrap {
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 16px 12px 8px;
+  margin-bottom: 14px;
+}
+
+.dashboard-grafico-linha {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.dashboard-grafico-linha .fatia {
+  /* Reutiliza o estilo dos pontos do gráfico de linha */
+}
+
+.dashboard-legenda-linha {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  margin-bottom: 22px;
+}
+
+.dashboard-legenda-linha span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot-legenda {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+/* ============================================================
+   DESTAQUES DO DASHBOARD
+   ============================================================ */
+
+.destaques-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.destaque-card {
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  border-radius: var(--radius-md);
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.destaque-icon {
+  font-size: 22px;
+  margin-bottom: 2px;
+}
+
+.destaque-label {
+  font-size: 11px;
+  color: var(--ink-soft);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.destaque-valor {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.2;
 }
