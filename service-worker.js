@@ -1,4 +1,4 @@
-const CACHE_NAME = "financeiro-lt-v14";
+const CACHE_NAME = "financeiro-lt-v15";
 const ASSETS = [
   "./index.html",
   "./style.css",
