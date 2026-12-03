@@ -14,7 +14,7 @@ const BLOCOS = [
 
 const CATEGORIAS_PADRAO = {
   "Despesa Fixa": ["Luz","Água","Internet","Celular Thi","Celular Lu","Pensão","Transporte Ni","Ração","Areia"],
-  "Despesa Variável": ["Facul","Conce","Shoppe","Cíntia","Marcio","Roça","Marco Celular","Rita Sec","Nilton (bateria)","Óculos","Facio","Jorge (projeto jiu-jitsu)","Fal","Regina (mãe)"],
+  "Despesa Variável": ["Facul","Conce","Shoppe","Cítia","Marcio","Roça","Marco Celular","Rita Sec","Nilton (bateria)","Óculos","Facio","Jorge (projeto jiu-jitsu)","Fal","Regina (mãe)"],
   "Cartão": ["Cartão","Taylane","Fusca"],
   "Receita": ["Luciana","Thiago","Sabe","Sabe Thi","Dedeu","Hilmara"],
 };
@@ -928,7 +928,8 @@ function renderObservacao() {
 async function verificarPossivelDuplicado(container, categoriaLabel) {
   try {
     if (SCRIPT_URL.includes("COLE_AQUI")) return;
-    const itens = await fetchRecentes({ limite: 15 });
+    // Correção: desativa o cache para garantir que vamos ler o estado real antes de avisar de duplicidade
+    const itens = await fetchRecentes({ limite: 15, semCache: true });
     const p = itens.find((it) => it.dataISO === hojeISO() && it.bloco === state.bloco && it.categoria === categoriaLabel);
     if (p) {
       container.innerHTML = `
@@ -1070,7 +1071,7 @@ async function salvar(button, errorSlot) {
         parcela: "",
       });
 
-      // Parcelas (todas pendentes)
+      // Parcelas (todas pendentes) - Correção: adiciona o ' (aspa simples) antes do número
       datasParcelas.forEach((dataISO, i) => {
         const numero = i + 1;
         itens.push({
@@ -1082,7 +1083,7 @@ async function salvar(button, errorSlot) {
           valor: valores[i],
           pago: "Não",
           observacao: state.observacao,
-          parcela: `${numero}/${state.quantidadeParcelas}`,
+          parcela: `'${numero}/${state.quantidadeParcelas}`,
         });
       });
 
@@ -1107,7 +1108,7 @@ async function salvar(button, errorSlot) {
           data: dataISO, hora, quem: state.quem, bloco: state.bloco,
           categoria: categoriaFinal, valor: valores[i],
           pago: pagoParcela, observacao: state.observacao,
-          parcela: `${numero}/${state.quantidadeParcelas}`,
+          parcela: `'${numero}/${state.quantidadeParcelas}`, // Correção aqui também
         };
       });
       const json = await fetch(SCRIPT_URL, {
@@ -1191,8 +1192,10 @@ async function fetchRecentes(opts) {
   const busca  = o.busca || "";
   const chave = `recentes::${limite}::${mes}::${busca}`;
 
-  const cache = cacheGet(chave);
-  if (cache) return cache;
+  if (!o.semCache) {
+    const cache = cacheGet(chave);
+    if (cache) return cache;
+  }
 
   let url = `${SCRIPT_URL}?recentes=1&limite=${limite}`;
   if (mes && mes !== "todos") url += `&mesFiltro=${encodeURIComponent(mes)}`;
@@ -1200,7 +1203,7 @@ async function fetchRecentes(opts) {
   const json = await fetch(url).then((r) => r.json());
   if (json.status !== "ok") throw new Error(json.message || "Falha ao consultar lançamentos.");
   const itens = json.itens || [];
-  cachePut(chave, itens);
+  if (!o.semCache) cachePut(chave, itens);
   return itens;
 }
 
