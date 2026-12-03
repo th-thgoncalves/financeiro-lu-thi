@@ -204,6 +204,25 @@ function htmlSkeletonResumo() {
   `;
 }
 
+function htmlSkeletonDashboard() {
+  return `
+    <div class="skeleton-resumo-topo" style="margin-bottom:16px;">
+      <div class="skeleton-card-grande">
+        <div class="skeleton label"></div>
+        <div class="skeleton valor"></div>
+      </div>
+      <div class="skeleton-card-grande">
+        <div class="skeleton label"></div>
+        <div class="skeleton valor"></div>
+      </div>
+    </div>
+    <div class="skeleton-bloco-titulo skeleton"></div>
+    <div class="skeleton" style="height: 180px; border-radius: var(--radius-md); margin-bottom: 24px;"></div>
+    <div class="skeleton-bloco-titulo skeleton"></div>
+    <div class="skeleton" style="height: 140px; border-radius: var(--radius-md);"></div>
+  `;
+}
+
 // ============================================================
 // Categorias / orçamentos remotos
 // ============================================================
@@ -248,21 +267,30 @@ const state = {
   valor: "",
   parcelado: null, quantidadeParcelas: null,
 
-  // BLOCO B-5: entrada (parte paga à vista num parcelamento)
-  temEntrada: null,           // null = ainda não respondeu; false = sem entrada; true = com entrada
-  valorEntrada: "",           // valor digitado como entrada
+  temEntrada: null,
+  valorEntrada: "",
 
   mesLancamento: null,
   pago: null, observacao: "",
+  
+  // Filtros
   resumoMes: null,
+  resumoQuem: "",
+  dashboardQuem: "",
+  
+  // Edição
   editingId: null, editingMeta: null,
   editingEscopo: null,
   editingIds: null,
+  
+  // Recentes
   recentesMes: "todos", recentesBusca: "", recentesIniciado: false,
+  recentesQuem: "",
+  
+  // Undo
+  ultimoLancamentoIds: null,
 };
 
-// Wizard: 9 passos antes do sucesso quando tem entrada;
-// se não tiver, alguns são pulados dinamicamente.
 const TOTAL_STEPS = 9;
 
 const screenWrap = document.getElementById("screenWrap");
@@ -285,7 +313,7 @@ backBtn.addEventListener("click", () => {
   if (state.screen === "wizard") {
     if (state.step <= 1) goHome();
     else goToStep(state.step - 1);
-  } else if (state.screen === "resumo" || state.screen === "recentes" || state.screen === "config") {
+  } else if (state.screen === "resumo" || state.screen === "recentes" || state.screen === "config" || state.screen === "dashboard") {
     goHome();
   }
 });
@@ -302,6 +330,7 @@ function resetState() {
   state.editingId = null; state.editingMeta = null;
   state.editingEscopo = null;
   state.editingIds = null;
+  state.ultimoLancamentoIds = null;
 }
 
 function goHome()       { state.screen = "home"; render(); }
@@ -309,6 +338,7 @@ function goToStep(step) { state.screen = "wizard"; state.step = step; render(); 
 function goResumo()     { state.screen = "resumo"; if (!state.resumoMes) state.resumoMes = mesAtualLabel(); render(); }
 function goRecentes()   { state.screen = "recentes"; render(); }
 function goConfig()     { state.screen = "config"; render(); }
+function goDashboard()  { state.screen = "dashboard"; render(); }
 
 function updateProgress() {
   const isWizard = state.screen === "wizard" && state.step >= 1 && state.step <= TOTAL_STEPS;
@@ -330,6 +360,7 @@ function render() {
   if (state.screen === "resumo")    return renderResumo();
   if (state.screen === "recentes")  return renderRecentes();
   if (state.screen === "config")    return renderConfig();
+  if (state.screen === "dashboard") return renderDashboard();
   switch (state.step) {
     case 1: renderQuem(); break;
     case 2: renderBloco(); break;
@@ -337,8 +368,8 @@ function render() {
     case 4: renderValor(); break;
     case 5: renderParcelado(); break;
     case 6: renderQuantidadeParcelas(); break;
-    case 7: renderTemEntrada(); break;       // B-5
-    case 8: renderValorEntrada(); break;     // B-5
+    case 7: renderTemEntrada(); break;
+    case 8: renderValorEntrada(); break;
     case 9: renderMesLancamento(); break;
     case 10: renderStatus(); break;
     case 11: renderObservacao(); break;
@@ -389,6 +420,7 @@ function renderHome() {
     <p class="screen-sub" style="margin-top:2px;">O que você quer fazer?</p>
     <div class="tile-grid" id="homeGrid" style="grid-template-columns: 1fr; gap: 14px; margin-top: 6px;"></div>
     <div class="tile-config">
+      <button class="btn-config" id="btnDashboard" aria-label="Dashboard">📈</button>
       <button class="btn-config" id="btnConfig" aria-label="Gerenciar categorias">⚙️</button>
     </div>
   `);
@@ -406,6 +438,7 @@ function renderHome() {
   mk("tile-backup", "💾 Fazer backup agora", "Salvar uma cópia da planilha no Drive", () => fazerBackupAgora());
 
   el.querySelector("#btnConfig").addEventListener("click", () => goConfig());
+  el.querySelector("#btnDashboard").addEventListener("click", () => goDashboard());
 }
 
 async function fazerBackupAgora() {
@@ -564,7 +597,7 @@ function renderParcelado() {
   bn.addEventListener("click", () => {
     state.parcelado = false; state.quantidadeParcelas = null;
     state.temEntrada = false; state.valorEntrada = "";
-    goToStep(9); // pula direto pro mês
+    goToStep(9);
   });
   grid.appendChild(bn);
 }
@@ -608,12 +641,9 @@ function renderQuantidadeParcelas() {
     nextBtn.disabled = false;
   }
   atualizarResumo();
-  nextBtn.addEventListener("click", () => goToStep(7)); // vai pro passo "tem entrada?"
+  nextBtn.addEventListener("click", () => goToStep(7));
 }
 
-// ============================================================
-// BLOCO B-5: passo 7 — tem entrada?
-// ============================================================
 function renderTemEntrada() {
   const el = screenEl(`
     <h2 class="screen-title">Alguma parte já foi paga à vista?</h2>
@@ -640,14 +670,11 @@ function renderTemEntrada() {
   bn.addEventListener("click", () => {
     state.temEntrada = false;
     state.valorEntrada = "";
-    goToStep(9); // pula direto pro mês
+    goToStep(9);
   });
   grid.appendChild(bn);
 }
 
-// ============================================================
-// BLOCO B-5: passo 8 — quanto foi a entrada?
-// ============================================================
 function renderValorEntrada() {
   const valorTotal = parseValor(state.valor);
   const el = screenEl(`
@@ -716,9 +743,6 @@ function renderValorEntrada() {
   nextBtn.addEventListener("click", () => goToStep(9));
 }
 
-// ============================================================
-// Passo 9 — quando (mês da 1ª parcela / mês da entrada / mês único)
-// ============================================================
 function renderMesLancamento() {
   const isReceita = state.bloco === "Receita";
   const parcelado = state.parcelado === true;
@@ -749,8 +773,6 @@ function renderMesLancamento() {
   const meses = gerarMesesLancamento();
 
   if (!state.mesLancamento) {
-    // Se tem entrada, sugere o mês atual; senão, o próximo (para parcelamento)
-    // ou o atual (para à vista).
     if (temEntrada) state.mesLancamento = meses[0];
     else if (parcelado) state.mesLancamento = meses[1];
     else state.mesLancamento = meses[0];
@@ -773,9 +795,6 @@ function renderMesLancamento() {
   nextBtn.addEventListener("click", () => goToStep(10));
 }
 
-// ============================================================
-// Passo 10 — já foi pago/recebido?
-// ============================================================
 function renderStatus() {
   const isReceita = state.bloco === "Receita";
   const parcelado = state.parcelado === true;
@@ -832,9 +851,6 @@ function renderStatus() {
   grid.appendChild(bn);
 }
 
-// ============================================================
-// Passo 11 — observação + salvar
-// ============================================================
 function renderObservacao() {
   const categoriaLabel = state.categoria === "Outro" ? state.categoriaOutro : state.categoria;
   const valorFormatado = parseValor(state.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
@@ -849,7 +865,6 @@ function renderObservacao() {
   const mesTag = state.mesLancamento && state.mesLancamento.offset > 0
     ? ` · <em style="color: var(--gold);">${mesLabel}</em>` : "";
 
-  // Monta os chips
   let statusChip = "";
   if (temEntrada) {
     const statusEntrada = state.pago ? "entrada paga" : "entrada pendente";
@@ -928,7 +943,6 @@ function renderObservacao() {
 async function verificarPossivelDuplicado(container, categoriaLabel) {
   try {
     if (SCRIPT_URL.includes("COLE_AQUI")) return;
-    // Correção: desativa o cache para garantir que vamos ler o estado real antes de avisar de duplicidade
     const itens = await fetchRecentes({ limite: 15, semCache: true });
     const p = itens.find((it) => it.dataISO === hojeISO() && it.bloco === state.bloco && it.categoria === categoriaLabel);
     if (p) {
@@ -949,7 +963,7 @@ async function verificarOrcamentoNoLancamento(container, categoriaLabel) {
     const limite = ORCAMENTOS_REMOTOS[`${state.bloco}||${categoriaLabel}`];
     if (!limite) return;
     const mesLabel = state.mesLancamento ? state.mesLancamento.label : mesAtualLabel();
-    const json = await fetchResumo(mesLabel);
+    const json = await fetchResumo(mesLabel, "");
     if (!json || json.status !== "ok") return;
     const linha = (json.linhas || []).find((l) => l.bloco === state.bloco && l.categoria === categoriaLabel);
     const jaGasto = linha ? linha.valor : 0;
@@ -972,7 +986,7 @@ async function verificarOrcamentoNoLancamento(container, categoriaLabel) {
 }
 
 // ============================================================
-// Salvar
+// Salvar (modificado para guardar IDs para o Undo)
 // ============================================================
 async function salvar(button, errorSlot) {
   errorSlot.innerHTML = "";
@@ -1043,7 +1057,6 @@ async function salvar(button, errorSlot) {
       const restante = total - entrada;
       const valores = calcularParcelas(restante, state.quantidadeParcelas);
 
-      // Datas: entrada no mês escolhido; 1ª parcela no mês seguinte
       const dataEntrada = montarDataAlvo(state.mesLancamento);
       const mesBaseParcelas = {
         ano: state.mesLancamento.ano,
@@ -1055,10 +1068,8 @@ async function salvar(button, errorSlot) {
         state.quantidadeParcelas
       );
 
-      // Monta o lote: entrada + N parcelas
       const itens = [];
 
-      // Entrada (sem marcação de parcela)
       itens.push({
         data: dataEntrada,
         hora,
@@ -1071,7 +1082,6 @@ async function salvar(button, errorSlot) {
         parcela: "",
       });
 
-      // Parcelas (todas pendentes) - Correção: adiciona o ' (aspa simples) antes do número
       datasParcelas.forEach((dataISO, i) => {
         const numero = i + 1;
         itens.push({
@@ -1092,6 +1102,8 @@ async function salvar(button, errorSlot) {
         body: JSON.stringify({ action: "criarLote", itens }),
       }).then((r) => r.json());
       if (json.status !== "ok") throw new Error(json.message || "A planilha recusou o lançamento.");
+      
+      state.ultimoLancamentoIds = { grupoId: json.grupoId, quantidade: itens.length };
       cacheInvalida();
       goToStep(12); return;
     }
@@ -1108,7 +1120,7 @@ async function salvar(button, errorSlot) {
           data: dataISO, hora, quem: state.quem, bloco: state.bloco,
           categoria: categoriaFinal, valor: valores[i],
           pago: pagoParcela, observacao: state.observacao,
-          parcela: `'${numero}/${state.quantidadeParcelas}`, // Correção aqui também
+          parcela: `'${numero}/${state.quantidadeParcelas}`,
         };
       });
       const json = await fetch(SCRIPT_URL, {
@@ -1116,6 +1128,8 @@ async function salvar(button, errorSlot) {
         body: JSON.stringify({ action: "criarLote", itens }),
       }).then((r) => r.json());
       if (json.status !== "ok") throw new Error(json.message || "A planilha recusou o parcelamento.");
+      
+      state.ultimoLancamentoIds = { grupoId: json.grupoId, quantidade: itens.length };
       cacheInvalida();
       goToStep(12); return;
     }
@@ -1132,6 +1146,10 @@ async function salvar(button, errorSlot) {
       body: JSON.stringify(payload),
     }).then((r) => r.json());
     if (json.status !== "ok") throw new Error(json.message || "A planilha recusou o lançamento.");
+    
+    // Precisamos pegar o ID. Como criarUm_ não retorna, vamos buscar nos recentes depois.
+    state.ultimoLancamentoIds = { recente: true, dataISO, hora, categoria: categoriaFinal };
+    
     cacheInvalida();
     goToStep(12);
   } catch (err) {
@@ -1141,11 +1159,15 @@ async function salvar(button, errorSlot) {
   }
 }
 
+// ============================================================
+// FEATURE 2: renderSucesso com botão Desfazer
+// ============================================================
 function renderSucesso() {
   const foiEdicao = !!state.editingId || !!state.editingEscopo;
   const foiParcelado = state.parcelado && state.quantidadeParcelas > 1;
   const foiComEntrada = foiParcelado && state.temEntrada === true;
   const foiCancelamento = state.editingEscopo === "cancelarRestante";
+  const podeDesfazer = !foiEdicao && !foiCancelamento && state.ultimoLancamentoIds;
 
   let titulo = "Lançamento salvo!";
   let detalhe = "Já foi direto pra planilha.";
@@ -1162,6 +1184,7 @@ function renderSucesso() {
       <div class="success-mark">✓</div>
       <h2 class="success-title">${titulo}</h2>
       <p class="success-detail">${detalhe}</p>
+      ${podeDesfazer ? `<button class="btn-desfazer" id="desfazerBtn">↩️ Desfazer (excluir este lançamento)</button>` : ""}
       <button class="btn-primary" id="novoBtn" style="margin-top:20px; width:100%;">
         ${foiEdicao ? "Novo lançamento" : "Lançar outro"}
       </button>
@@ -1170,17 +1193,71 @@ function renderSucesso() {
   `);
   el.querySelector("#novoBtn").addEventListener("click", () => { resetState(); render(); });
   el.querySelector("#inicioBtn").addEventListener("click", () => { resetState(); goHome(); });
+  
+  if (podeDesfazer) {
+    el.querySelector("#desfazerBtn").addEventListener("click", () => desfazerLancamento(el.querySelector("#desfazerBtn")));
+  }
+}
+
+async function desfazerLancamento(btn) {
+  const ok = window.confirm("Excluir este lançamento? Ele será removido da planilha.");
+  if (!ok) return;
+  
+  btn.disabled = true;
+  const original = btn.innerHTML;
+  btn.innerHTML = `<span class="spinner"></span> Excluindo...`;
+  
+  try {
+    const ids = [];
+    
+    if (state.ultimoLancamentoIds.grupoId) {
+      // Parcelado: busca todos os IDs do grupo
+      const itens = await fetchRecentes({ limite: 100, semCache: true });
+      itens.forEach((it) => {
+        if (it.grupoId === state.ultimoLancamentoIds.grupoId) ids.push(it.id);
+      });
+    } else if (state.ultimoLancamentoIds.recente) {
+      // À vista: busca o ID pelo matching de dados
+      const itens = await fetchRecentes({ limite: 15, semCache: true });
+      const alvo = state.ultimoLancamentoIds;
+      const encontrado = itens.find((it) =>
+        it.dataISO === alvo.dataISO &&
+        it.categoria === alvo.categoria &&
+        it.hora === alvo.hora
+      );
+      if (encontrado) ids.push(encontrado.id);
+    }
+    
+    if (ids.length === 0) throw new Error("Não consegui encontrar o lançamento para excluir. Ele pode já ter sido removido.");
+    
+    const json = await fetch(SCRIPT_URL, {
+      method: "POST", headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify(ids.length === 1 ? { action: "excluir", id: ids[0] } : { action: "excluirLote", ids }),
+    }).then((r) => r.json());
+    
+    if (json.status !== "ok") throw new Error(json.message || "Falha ao excluir.");
+    
+    cacheInvalida();
+    resetState();
+    goHome();
+  } catch (err) {
+    alert(`Não deu pra desfazer: ${err.message}`);
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
 }
 
 // ============================================================
 // Fetch com cache
 // ============================================================
-async function fetchResumo(mesLabel) {
-  const chave = `resumo::${mesLabel}`;
+async function fetchResumo(mesLabel, quem) {
+  const chave = `resumo::${mesLabel}::${quem || "todos"}`;
   const cache = cacheGet(chave);
   if (cache) return cache;
 
-  const json = await fetch(`${SCRIPT_URL}?mes=${encodeURIComponent(mesLabel)}`).then((r) => r.json());
+  let url = `${SCRIPT_URL}?mes=${encodeURIComponent(mesLabel)}`;
+  if (quem) url += `&quem=${encodeURIComponent(quem)}`;
+  const json = await fetch(url).then((r) => r.json());
   if (json && json.status === "ok") cachePut(chave, json);
   return json;
 }
@@ -1190,7 +1267,8 @@ async function fetchRecentes(opts) {
   const limite = o.limite || LIMITE_RECENTES;
   const mes    = o.mes || "";
   const busca  = o.busca || "";
-  const chave = `recentes::${limite}::${mes}::${busca}`;
+  const quem   = o.quem || "";
+  const chave = `recentes::${limite}::${mes}::${busca}::${quem}`;
 
   if (!o.semCache) {
     const cache = cacheGet(chave);
@@ -1200,11 +1278,26 @@ async function fetchRecentes(opts) {
   let url = `${SCRIPT_URL}?recentes=1&limite=${limite}`;
   if (mes && mes !== "todos") url += `&mesFiltro=${encodeURIComponent(mes)}`;
   if (busca) url += `&busca=${encodeURIComponent(busca)}`;
+  if (quem) url += `&quem=${encodeURIComponent(quem)}`;
   const json = await fetch(url).then((r) => r.json());
   if (json.status !== "ok") throw new Error(json.message || "Falha ao consultar lançamentos.");
   const itens = json.itens || [];
   if (!o.semCache) cachePut(chave, itens);
   return itens;
+}
+
+async function fetchHistorico(quem) {
+  const chave = `historico::${quem || "todos"}`;
+  const cache = cacheGet(chave);
+  if (cache) return cache;
+
+  let url = `${SCRIPT_URL}?historico=1`;
+  if (quem) url += `&quem=${encodeURIComponent(quem)}`;
+  const json = await fetch(url).then((r) => r.json());
+  if (json.status !== "ok") throw new Error(json.message || "Falha ao consultar histórico.");
+  const hist = json.historico || [];
+  cachePut(chave, hist);
+  return hist;
 }
 
 // ============================================================
@@ -1263,7 +1356,7 @@ async function exportarMesCsv(botao) {
   botao.innerHTML = `<span class="spinner" style="border-color: rgba(43,36,32,0.15); border-top-color: var(--teal);"></span> Gerando...`;
 
   try {
-    const itens = await fetchRecentes({ limite: 100, mes: mesLabel });
+    const itens = await fetchRecentes({ limite: 100, mes: mesLabel, quem: state.resumoQuem });
 
     if (!itens || itens.length === 0) {
       alert(`Nenhum lançamento em ${mesLabel} para exportar.`);
@@ -1321,15 +1414,48 @@ async function exportarMesCsv(botao) {
 }
 
 // ============================================================
-// Resumo
+// FEATURE 4: Resumo com toggle Casal/Lu/Thi
 // ============================================================
+function renderToggleQuem(atual, onChange, extraClass) {
+  const opcoes = [
+    { valor: "",     label: "Casal" },
+    { valor: "Lu",   label: "Lu" },
+    { valor: "Thi",  label: "Thi" },
+  ];
+  const html = opcoes.map((o) => 
+    `<button class="toggle-quem-btn${atual === o.valor ? " active" : ""}" data-valor="${o.valor}">${o.label}</button>`
+  ).join("");
+  
+  const wrap = document.createElement("div");
+  wrap.className = "toggle-quem" + (extraClass ? " " + extraClass : "");
+  wrap.innerHTML = html;
+  
+  wrap.querySelectorAll(".toggle-quem-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      wrap.querySelectorAll(".toggle-quem-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      onChange(btn.dataset.valor);
+    });
+  });
+  
+  return wrap;
+}
+
 function renderResumo() {
   const el = screenEl(`
     <h2 class="screen-title">Resumo do mês</h2>
+    <div id="toggleQuemSlot" style="margin-bottom:16px;"></div>
     <p class="field-label">Mês</p>
     <select class="mes-select" id="mesSelect" style="margin-bottom:18px;"></select>
     <div id="resumoResultado"></div>
   `);
+  
+  const toggleSlot = el.querySelector("#toggleQuemSlot");
+  toggleSlot.appendChild(renderToggleQuem(state.resumoQuem, (novoQuem) => {
+    state.resumoQuem = novoQuem;
+    carregarResumo(el.querySelector("#resumoResultado"), state.resumoMes, state.resumoQuem);
+  }));
+  
   const select = el.querySelector("#mesSelect");
   const opcoes = gerarOpcoesDeMes();
   gerarMesesLancamento().forEach((m) => { if (!opcoes.includes(m.label)) opcoes.push(m.label); });
@@ -1341,19 +1467,19 @@ function renderResumo() {
   });
   select.addEventListener("change", () => {
     state.resumoMes = select.value;
-    carregarResumo(el.querySelector("#resumoResultado"), state.resumoMes);
+    carregarResumo(el.querySelector("#resumoResultado"), state.resumoMes, state.resumoQuem);
   });
-  carregarResumo(el.querySelector("#resumoResultado"), state.resumoMes);
+  carregarResumo(el.querySelector("#resumoResultado"), state.resumoMes, state.resumoQuem);
   instalarBotaoTopo();
 }
 
-function carregarResumo(container, mesLabel) {
+function carregarResumo(container, mesLabel, quem) {
   return comSkeleton(
     container,
     () => htmlSkeletonResumo(),
     () => {
       if (SCRIPT_URL.includes("COLE_AQUI")) throw new Error("O app ainda não foi conectado à planilha.");
-      return fetchResumo(mesLabel).then((json) => {
+      return fetchResumo(mesLabel, quem).then((json) => {
         if (!json || json.status !== "ok") throw new Error((json && json.message) || "Falha ao consultar.");
         return json;
       });
@@ -1443,7 +1569,7 @@ function gerarHtmlResumoResultado(d) {
 }
 
 // ============================================================
-// GRÁFICO DE GASTOS
+// GRÁFICO DE GASTOS (Resumo)
 // ============================================================
 function gerarHtmlGrafico(d) {
   const linhas = (d.linhas || []).filter((l) => l.bloco !== "Receita");
@@ -1612,6 +1738,227 @@ function ativarInteracaoGrafico() {
     it.addEventListener("touchstart", (e) => { e.preventDefault(); destacar(idx); }, { passive: false });
     it.addEventListener("touchend", limparDestaque);
   });
+}
+
+// ============================================================
+// FEATURE 8: DASHBOARD
+// ============================================================
+function renderDashboard() {
+  const el = screenEl(`
+    <h2 class="screen-title">Dashboard</h2>
+    <p class="screen-sub">Últimos 12 meses</p>
+    <div id="dashboardToggleSlot" style="margin-bottom:18px;"></div>
+    <div id="dashboardResultado"></div>
+  `);
+  
+  const toggleSlot = el.querySelector("#dashboardToggleSlot");
+  toggleSlot.appendChild(renderToggleQuem(state.dashboardQuem, (novoQuem) => {
+    state.dashboardQuem = novoQuem;
+    carregarDashboard(el.querySelector("#dashboardResultado"), state.dashboardQuem);
+  }));
+  
+  carregarDashboard(el.querySelector("#dashboardResultado"), state.dashboardQuem);
+  instalarBotaoTopo();
+}
+
+function carregarDashboard(container, quem) {
+  return comSkeleton(
+    container,
+    () => htmlSkeletonDashboard(),
+    () => {
+      if (SCRIPT_URL.includes("COLE_AQUI")) throw new Error("O app ainda não foi conectado à planilha.");
+      return fetchHistorico(quem);
+    },
+    (historico) => gerarHtmlDashboard(historico),
+    () => {
+      ativarInteracaoLinha();
+    }
+  );
+}
+
+function gerarHtmlDashboard(historico) {
+  if (!historico || historico.length === 0) {
+    return `<p class="screen-sub">Nenhum histórico para mostrar ainda.</p>`;
+  }
+
+  const totalEntradas = historico.reduce((s, m) => s + m.entradas, 0);
+  const totalSaidas = historico.reduce((s, m) => s + m.saidas, 0);
+  const totalGasto = totalSaidas;
+  const mediaMensal = totalGasto / historico.length;
+
+  // Melhor e pior mês (baseado no saldo)
+  let melhorMes = null, piorMes = null;
+  historico.forEach((m) => {
+    if (m.entradas === 0 && m.saidas === 0) return;
+    if (!melhorMes || m.saldo > melhorMes.saldo) melhorMes = m;
+    if (!piorMes || m.saldo < piorMes.saldo) piorMes = m;
+  });
+
+  let html = `
+    <div class="tile-grid cols-2" style="margin-bottom: 10px;">
+      <div class="tile tile-cartao" style="padding: 14px;">
+        Total gasto
+        <span class="tile-hint" style="font-size:15px; color: var(--ink); font-weight:700;">R$ ${formatarMoeda(totalGasto)}</span>
+        <span class="tile-hint">em ${historico.length} meses</span>
+      </div>
+      <div class="tile tile-variavel" style="padding: 14px;">
+        Média mensal
+        <span class="tile-hint" style="font-size:15px; color: var(--ink); font-weight:700;">R$ ${formatarMoeda(mediaMensal)}</span>
+        <span class="tile-hint">de saídas por mês</span>
+      </div>
+    </div>
+    <div class="tile-grid cols-2" style="margin-bottom: 22px;">
+      <div class="tile tile-receita" style="padding: 14px;">
+        Melhor mês
+        <span class="tile-hint" style="font-size:13px; color: var(--ink); font-weight:700;">${melhorMes ? melhorMes.label : "—"}</span>
+        ${melhorMes ? `<span class="tile-hint" style="color: var(--teal-dark); font-weight:600;">Saldo R$ ${formatarMoeda(melhorMes.saldo)}</span>` : ""}
+      </div>
+      <div class="tile tile-cartao" style="padding: 14px;">
+        Pior mês
+        <span class="tile-hint" style="font-size:13px; color: var(--ink); font-weight:700;">${piorMes ? piorMes.label : "—"}</span>
+        ${piorMes ? `<span class="tile-hint" style="color: var(--brick); font-weight:600;">Saldo R$ ${formatarMoeda(piorMes.saldo)}</span>` : ""}
+      </div>
+    </div>
+    
+    <h3 class="grafico-titulo">Evolução mensal</h3>
+    <p class="grafico-sub">Entradas, saídas e saldo dos últimos 12 meses.</p>
+    ${gerarSvgLinha(historico)}
+    <div class="dashboard-legenda-linha">
+      <span><span class="dot-legenda" style="background: var(--teal);"></span> Entradas</span>
+      <span><span class="dot-legenda" style="background: var(--brick);"></span> Saídas</span>
+      <span><span class="dot-legenda" style="background: var(--gold);"></span> Saldo</span>
+    </div>
+    
+    <h3 class="grafico-titulo" style="margin-top:26px;">Comparativo de categorias</h3>
+    <p class="grafico-sub">Meses com gasto por categoria (Top 8 do ano).</p>
+    ${gerarHtmlComparativo(historico)}
+    
+    <h3 class="grafico-titulo" style="margin-top:26px;">Destaques</h3>
+    <p class="grafico-sub">Um resumo rápido do ano.</p>
+    <div class="destaques-grid">
+      <div class="destaque-card">
+        <span class="destaque-icon">💸</span>
+        <div class="destaque-label">Total de saídas</div>
+        <div class="destaque-valor">R$ ${formatarMoeda(totalSaidas)}</div>
+      </div>
+      <div class="destaque-card">
+        <span class="destaque-icon">💰</span>
+        <div class="destaque-label">Total de entradas</div>
+        <div class="destaque-valor">R$ ${formatarMoeda(totalEntradas)}</div>
+      </div>
+      <div class="destaque-card">
+        <span class="destaque-icon">📊</span>
+        <div class="destaque-label">Média de saídas</div>
+        <div class="destaque-valor">R$ ${formatarMoeda(mediaMensal)}</div>
+      </div>
+      <div class="destaque-card">
+        <span class="destaque-icon">🎯</span>
+        <div class="destaque-label">Meses com dados</div>
+        <div class="destaque-valor">${historico.filter(m => m.entradas > 0 || m.saidas > 0).length} de 12</div>
+      </div>
+    </div>
+  `;
+
+  return html;
+}
+
+function gerarSvgLinha(historico) {
+  const W = 340;
+  const H = 220;
+  const PADDING_X = 28;
+  const PADDING_Y = 20;
+  const LARGURA_GRAFICO = W - PADDING_X * 2;
+  const ALTURA_GRAFICO = H - PADDING_Y * 2;
+
+  // Calcula o maior valor absoluto entre as 3 séries para escala
+  let maxAbs = 1;
+  historico.forEach((m) => {
+    maxAbs = Math.max(maxAbs, Math.abs(m.entradas), Math.abs(m.saidas), Math.abs(m.saldo));
+  });
+  // Arredonda pra cima pra ficar mais legível
+  const potencia = Math.pow(10, Math.floor(Math.log10(maxAbs)));
+  const escalaMax = Math.ceil(maxAbs / potencia) * potencia;
+
+  const n = historico.length;
+  const passoX = n > 1 ? LARGURA_GRAFICO / (n - 1) : 0;
+
+  const x = (i) => PADDING_X + i * passoX;
+  const y = (v) => {
+    // Mapeia de -escalaMax..escalaMax pra ALTURA_GRAFICO..0
+    const proporcao = (v + escalaMax) / (escalaMax * 2); // 0..1
+    return PADDING_Y + ALTURA_GRAFICO * (1 - proporcao);
+  };
+
+  const linhaEntradas = historico.map((m, i) => `${x(i)},${y(m.entradas)}`).join(" ");
+  const linhaSaidas = historico.map((m, i) => `${x(i)},${y(m.saidas)}`).join(" ");
+  const linhaSaldo = historico.map((m, i) => `${x(i)},${y(m.saldo)}`).join(" ");
+
+  // Linha do zero
+  const yZero = y(0);
+
+  // Pontos
+  let pontos = "";
+  historico.forEach((m, i) => {
+    pontos += `<circle cx="${x(i)}" cy="${y(m.entradas)}" r="3" fill="var(--teal)" data-idx="${i}" data-tipo="entradas"/>`;
+    pontos += `<circle cx="${x(i)}" cy="${y(m.saidas)}" r="3" fill="var(--brick)" data-idx="${i}" data-tipo="saidas"/>`;
+    pontos += `<circle cx="${x(i)}" cy="${y(m.saldo)}" r="3" fill="var(--gold)" data-idx="${i}" data-tipo="saldo"/>`;
+  });
+
+  // Labels do eixo X (a cada 2 meses pra não poluir)
+  let labelsX = "";
+  historico.forEach((m, i) => {
+    if (i % 2 === 0 || i === n - 1) {
+      labelsX += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" font-size="9" fill="var(--ink-soft)">${m.labelCurto}</text>`;
+    }
+  });
+
+  return `
+    <div class="dashboard-grafico-linha-wrap">
+      <svg viewBox="0 0 ${W} ${H}" class="dashboard-grafico-linha" id="svgLinha">
+        <line x1="${PADDING_X}" y1="${yZero}" x2="${W - PADDING_X}" y2="${yZero}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,2"/>
+        <polyline points="${linhaEntradas}" fill="none" stroke="var(--teal)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+        <polyline points="${linhaSaidas}" fill="none" stroke="var(--brick)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+        <polyline points="${linhaSaldo}" fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+        ${pontos}
+        ${labelsX}
+      </svg>
+    </div>
+  `;
+}
+
+function gerarHtmlComparativo(historico) {
+  // Agrega saídas por mês (do mais recente pro mais antigo, mas só os que têm dados)
+  const comDados = historico.filter(m => m.saidas > 0);
+  
+  if (comDados.length === 0) {
+    return `<p class="grafico-vazio">Nenhuma saída registrada nos últimos 12 meses.</p>`;
+  }
+
+  const maior = Math.max(...comDados.map(m => m.saidas));
+
+  return `
+    <div class="grafico-barras">
+      ${comDados.slice().reverse().map((m) => {
+        const pct = maior > 0 ? (m.saidas / maior) * 100 : 0;
+        return `
+          <div class="grafico-barra-item">
+            <div class="grafico-barra-topo">
+              <span class="nome">${m.label}</span>
+              <span class="valor">R$ ${formatarMoeda(m.saidas)}</span>
+            </div>
+            <div class="grafico-barra-trilha">
+              <div class="grafico-barra-preenchida" style="width:${pct}%; background: var(--brick);"></div>
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+function ativarInteracaoLinha() {
+  // Simples: hover nos pontos pra destacar. (Pode ser melhorado depois)
+  // Por ora, deixa o gráfico estático mesmo.
 }
 
 // ============================================================
@@ -1872,13 +2219,14 @@ function modalExcluirCategoria(bloco, categoria, containerAtualizar) {
 }
 
 // ============================================================
-// Recentes
+// FEATURE 3: Recentes com filtro por quem
 // ============================================================
 function renderRecentes() {
   const el = screenEl(`
     <h2 class="screen-title">Últimos lançamentos</h2>
     <p class="screen-sub">Edite, marque como pago/recebido, duplique ou exclua.</p>
     <input type="search" class="search-input" id="buscaInput" placeholder="Buscar por categoria, pessoa, bloco..." />
+    <div id="toggleQuemSlot" style="margin-bottom:16px;"></div>
     <p class="field-label">Mês</p>
     <select class="mes-select" id="mesFiltroSelect" style="margin-bottom:16px;"></select>
     <div id="recentesLista"></div>
@@ -1886,6 +2234,14 @@ function renderRecentes() {
   const buscaInput = el.querySelector("#buscaInput");
   const mesSelect  = el.querySelector("#mesFiltroSelect");
   const listaEl    = el.querySelector("#recentesLista");
+
+  // FEATURE 3: Toggle de quem
+  const toggleSlot = el.querySelector("#toggleQuemSlot");
+  toggleSlot.appendChild(renderToggleQuem(state.recentesQuem, (novoQuem) => {
+    state.recentesQuem = novoQuem;
+    state.recentesIniciado = true;
+    carregarRecentes(listaEl);
+  }));
 
   const optTodos = document.createElement("option");
   optTodos.value = "todos";
@@ -1933,7 +2289,10 @@ function carregarRecentes(container) {
     () => {
       if (SCRIPT_URL.includes("COLE_AQUI")) throw new Error("O app ainda não foi conectado à planilha.");
       return fetchRecentes({
-        limite: LIMITE_RECENTES, mes: state.recentesMes, busca: state.recentesBusca,
+        limite: LIMITE_RECENTES,
+        mes: state.recentesMes,
+        busca: state.recentesBusca,
+        quem: state.recentesQuem,
       });
     },
     (itens) => {
