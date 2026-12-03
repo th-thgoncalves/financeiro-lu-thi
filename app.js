@@ -1784,7 +1784,7 @@ function gerarHtmlDashboard(historico) {
   const totalEntradas = historico.reduce((s, m) => s + m.entradas, 0);
   const totalSaidas = historico.reduce((s, m) => s + m.saidas, 0);
   const totalGasto = totalSaidas;
-  const mediaMensal = totalGasto / historico.length;
+  const mediaMensal = Math.round((totalGasto / historico.length) * 100) / 100;
 
   // Melhor e pior mês (baseado no saldo)
   let melhorMes = null, piorMes = null;
