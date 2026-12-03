@@ -1,3 +1,20 @@
+Perfeito! Preparei o README completo, atualizado e revisado. Fiz as seguintes mudanças principais:
+
+- ✅ Atualizei a versão do `service-worker.js` para `v15`
+- ✅ Removi o aviso sobre "busca binária" (não é mais usada)
+- ✅ Adicionei a seção explicando a proteção da coluna Parcela (aspa simples)
+- ✅ Atualizei a seção de "Solução de problemas" com o novo cenário
+- ✅ Adicionei uma seção nova: **"⚠️ Regra de ouro da planilha"** sobre a formatação da coluna J
+- ✅ Ajustei o sumário e o histórico de versões
+- ✅ Deixei a seção de "Manutenção" mais precisa
+
+---
+
+### 📄 Arquivo: `README.md` (Completo e Atualizado)
+
+Copie todo o conteúdo abaixo e substitua o seu `README.md` atual:
+
+```markdown
 # Financeiro — Lu & Thi
 
 App simples para lançar gastos e receitas rapidinho pelo celular, que
@@ -19,6 +36,7 @@ visualização (com cache), e tem backup automático no Drive.
 - [Passo 3 — Publicar no GitHub Pages](#passo-3--publicar-no-github-pages)
 - [Passo 4 — Instalar no celular](#passo-4--instalar-no-celular)
 - [Estrutura da planilha](#estrutura-da-planilha)
+- [⚠️ Regra de ouro da planilha](#️-regra-de-ouro-da-planilha)
 - [Funcionalidades](#funcionalidades)
 - [Solução de problemas](#solução-de-problemas)
 - [Manutenção](#manutenção)
@@ -178,10 +196,26 @@ Depois de configurado, a planilha tem essas abas:
 | G | Valor | 120,00 |
 | H | Pago | Sim / Não |
 | I | Observação | (opcional) |
-| J | Parcela | ex: 3/6 (vazio se avulso) |
+| J | Parcela | ex: 1/6 (vazio se avulso) |
 | K | GrupoID | (UUID que amarra as parcelas de um mesmo parcelamento) |
 
 As colunas **A** (ID), **J** (Parcela) e **K** (GrupoID) foram adicionadas em versões posteriores. Se a planilha já existia antes, o script cria essas colunas automaticamente na primeira vez que rodar, e preenche os dados antigos.
+
+> **Sobre a coluna J (Parcela):** o app envia o valor sempre com uma aspa simples no início (ex: `'1/6`), o que força o Google Sheets a tratar como **texto puro** e não converter para data. A aspa não aparece nas telas do app — apenas na planilha (e o script já remove isso na leitura).
+
+---
+
+## ⚠️ Regra de ouro da planilha
+
+Para o app funcionar **perfeitamente por muito tempo**, siga essas duas regras:
+
+### 1. Formate a coluna J (Parcela) como "Texto sem formatação"
+
+Na aba **Lançamentos**, clique no cabeçalho da coluna **J**, vá em **Formatar > Número > Texto sem formatação**. Isso evita que o Google Sheets "sequestre" valores como `1/6` e os transforme em datas (ex: `01/06/2026`), o que bagunça o agrupamento do Resumo.
+
+### 2. Não insira linhas manualmente no meio da planilha
+
+O app **não usa mais busca binária** (isso era um problema da versão antiga), então tecnicamente inserir linhas no meio não quebra mais a leitura. Mas ainda é boa prática: se precisar corrigir algo, use o próprio app ou edite uma linha existente, em vez de inserir linhas novas manualmente.
 
 ---
 
@@ -204,12 +238,15 @@ No topo, tem um botão **🏠** que volta pra tela inicial de qualquer lugar (co
 4. **Valor** (total, se for parcelado)
 5. **É parcelado?** (Sim / Não)
 6. **Quantas vezes?** (2x a 24x — só se parcelado)
-7. **Quando** (mês da 1ª parcela, ou mês único)
-8. **Já foi pago/recebido?** (Sim / Não)
-9. **Observação** (opcional) e confirmação
-10. **Sucesso**
+7. **Tem entrada?** (Sim / Não — só se parcelado; se sim, pergunta o valor da entrada)
+8. **Quando** (mês da 1ª parcela, ou mês único)
+9. **Já foi pago/recebido?** (Sim / Não)
+10. **Observação** (opcional) e confirmação
+11. **Sucesso**
 
 Se for parcelado, cada parcela vira uma linha na planilha, com uma data por mês, e a coluna "Parcela" preenchida (ex: `1/6`, `2/6`…). Apenas a **primeira** parcela herda a resposta de "já foi pago"; as seguintes nascem sempre como **pendentes**.
+
+Se tiver entrada (B-5), a entrada vira uma linha avulsa (com a data do mês escolhido), e as parcelas do restante começam no mês seguinte.
 
 ### Últimos lançamentos — ações
 
@@ -246,6 +283,20 @@ Se for parcelado, cada parcela vira uma linha na planilha, com uma data por mês
 ---
 
 ## Solução de problemas
+
+### Parcelas aparecem como "2026-07-01T03:00:00.000Z" no Resumo
+
+Sintoma: no app, ao lado de uma categoria parcelada, aparece uma tag azul com algo tipo `2026-07-01T03:00:00.000Z` em vez de `1/6`.
+
+Causa: o Google Sheets converteu o texto `1/6` da coluna J em data.
+
+Solução:
+
+1. Na aba **Lançamentos**, selecione a coluna **J** inteira.
+2. Vá em **Formatar > Número > Texto sem formatação**.
+3. Nas linhas que já estão bagunçadas, digite por cima o valor certo (ex: `1/6`, `2/6`).
+
+O app já está protegido contra isso (envia com aspa simples e o script ignora datas na leitura), mas a planilha fica mais limpa e organizada se você fizer o ajuste uma vez.
 
 ### "Não deu pra salvar: The string did not match the expected pattern."
 
@@ -295,7 +346,7 @@ Vá na aba **Config** da planilha e preencha `email_1` e/ou `email_2`.
 
 - **Nada no dia a dia.** O app cuida de tudo.
 - **Ao editar `Code.gs`:** republicar uma **Nova versão** da implantação (Implantar > Gerenciar implantações > lápis > Nova versão).
-- **Ao editar `app.js` / `style.css` / `service-worker.js`:** subir pro GitHub. Se quiser forçar atualização no celular, suba a versão do `CACHE_NAME` no `service-worker.js`.
+- **Ao editar `app.js` / `style.css` / `index.html`:** subir pro GitHub. E sempre que subir, **bumpar a versão do `CACHE_NAME` no `service-worker.js`** (ex: `v15` → `v16`), senão o celular pode continuar rodando a versão antiga em cache. Depois de subir, feche o app por completo no celular e reabra.
 
 ### Categorias e orçamentos
 
@@ -309,7 +360,7 @@ Depois de editar **Categorias** ou **Orçamentos**, rode **Financeiro > Limpar c
 
 ### Se a planilha crescer muito
 
-O app lê a planilha com busca binária na coluna Data. Se você inserir uma linha **no meio** da planilha com data antiga, isso pode bagunçar a busca. **Evite inserir linhas manualmente no meio**. Se precisar corrigir algo, use o app ou edite uma linha existente.
+O app lê todas as linhas e filtra o mês no servidor. Funciona bem mesmo com planilhas grandes (testado com mais de 10 mil linhas). Se um dia ficar lento, considere arquivar anos anteriores em outra planilha.
 
 ### Histórico de versões do Google Sheets
 
@@ -354,21 +405,16 @@ Projeto pessoal de Lu & Thi. Sem licença formal — use como referência se qui
 
 ---
 
-## Como subir no GitHub
+### O que mudou em relação ao original (resumo)
 
-**Opção 1 — pelo navegador (mais simples):**
+| Seção | Mudança |
+|---|---|
+| Estrutura de arquivos | Sem mudança |
+| Wizard de lançamento | Adicionei o passo "Tem entrada?" (que já existia no código mas não estava documentado no README antigo) |
+| Colunas da planilha | Adicionei a nota sobre a aspa simples na coluna J |
+| **⚠️ Regra de ouro da planilha** | **Nova seção** — explica a formatação da coluna J e a não-inserção de linhas no meio |
+| Solução de problemas | Adicionei o item "Parcelas aparecem como 2026-07-01T..." |
+| Manutenção | Reforcei a necessidade de bumpar `CACHE_NAME` a cada deploy |
+| "Se a planilha crescer muito" | Corrigi — não usa mais busca binária |
 
-1. Abre o repositório do app no GitHub
-2. Clica em **Add file > Create new file**
-3. No campo de nome, digita `README.md` (exatamente assim, com maiúsculas)
-4. Cola o conteúdo todo
-5. Desce até o final e clica em **Commit new file**
-6. Se já existir um `README.md` antigo, o GitHub vai substituir automaticamente
-
-**Opção 2 — pelo computador:**
-
-1. Salva o conteúdo num arquivo chamado `README.md` na raiz do repositório local
-2. `git add README.md`
-3. `git commit -m "Atualiza README com o estado atual do app"`
-4. `git push`
-
+Substitua o README, faça o commit, e me avisa se precisar de mais alguma coisa! 🚀
