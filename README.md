@@ -1,6 +1,3 @@
-Copie todo o conteúdo abaixo e substitua o seu `README.md` atual:
-
-```markdown
 # Financeiro — Lu & Thi
 
 App simples para lançar gastos e receitas rapidinho pelo celular, que
@@ -38,6 +35,7 @@ Em poucas palavras:
 - **Lançamento rápido**: 8 toques e um valor → salvo direto na planilha
 - **Resumo do mês**: entradas, saídas, saldo previsto e saldo real, por categoria, com filtro por pessoa (Casal / Lu / Thi)
 - **Dashboard anual**: gráfico de linha dos últimos 12 meses (entradas, saídas, saldo), comparativo mês a mês e cards de destaques
+- **Pendentes**: lista apenas as contas a pagar (despesas não pagas) do mês escolhido, com botão para marcar como pago na hora
 - **Orçamento por categoria**: define limite e o app avisa quando está perto de estourar
 - **Parcelamento**: compras em 2x até 24x, uma parcela caindo por mês
 - **Edição e exclusão**: pelo próprio celular, sem abrir a planilha
@@ -82,7 +80,7 @@ A pasta `google-apps-script/` fica só no seu computador — ela não vai pro Gi
 ```
 
 - O **app** (HTML/CSS/JS) é hospedado pelo GitHub Pages — só arquivos estáticos, rápido e grátis.
-- O **Apps Script** recebe os lançamentos e devolve consultas (resumo, categorias, recentes, histórico).
+- O **Apps Script** recebe os lançamentos e devolve consultas (resumo, categorias, recentes, histórico, pendências).
 - A **planilha** é onde os dados moram de verdade. Vocês continuam donos dela.
 
 Nenhum dado passa por servidor de terceiros — só Google.
@@ -190,6 +188,8 @@ Depois de configurado, a planilha tem essas abas:
 As colunas **A** (ID), **J** (Parcela) e **K** (GrupoID) foram adicionadas em versões posteriores. Se a planilha já existia antes, o script cria essas colunas automaticamente na primeira vez que rodar, e preenche os dados antigos.
 
 > **Sobre a coluna J (Parcela):** o app envia o valor sempre com uma aspa simples no início (ex: `'1/6`), o que força o Google Sheets a tratar como **texto puro** e não converter para data. A aspa não aparece nas telas do app — apenas na planilha (e o script já remove isso na leitura).
+>
+> **Sobre a coluna B (Data):** o app agora envia a data como texto no formato `dd/MM/yyyy` e força as colunas B e C a serem texto puro, para evitar que o Google Sheets bagunce o fuso horário (aquele problema de datas pulando para o dia anterior).
 
 ---
 
@@ -199,11 +199,11 @@ Para o app funcionar **perfeitamente por muito tempo**, siga essas duas regras:
 
 ### 1. Formate a coluna J (Parcela) como "Texto sem formatação"
 
-Na aba **Lançamentos**, clique no cabeçalho da coluna **J**, vá em **Formatar > Número > Texto sem formatação**. Isso evita que o Google Sheets "sequestre" valores como `1/6` e os transforme em datas (ex: `01/06/2026`), o que bagunça o agrupamento do Resumo.
+Na aba **Lançamentos**, clique no cabeçalho da coluna **J**, vá em **Formatar > Número > Texto sem formatação**. Isso evita que o Google Sheets "sequestre" valores como `1/6` e os transforme em datas.
 
 ### 2. Não insira linhas manualmente no meio da planilha
 
-O app **não usa mais busca binária** (isso era um problema da versão antiga), então tecnicamente inserir linhas no meio não quebra mais a leitura. Mas ainda é boa prática: se precisar corrigir algo, use o próprio app ou edite uma linha existente, em vez de inserir linhas novas manualmente.
+O app lê todas as linhas e filtra no servidor/celular. Funciona bem mesmo com planilhas grandes. Mas se precisar corrigir algo, use o próprio app ou edite uma linha existente, em vez de inserir linhas novas manualmente no meio.
 
 ---
 
@@ -211,10 +211,11 @@ O app **não usa mais busca binária** (isso era um problema da versão antiga),
 
 ### Tela inicial
 
-- **+ Novo lançamento** — abre o wizard
-- **📊 Ver resumo do mês** — totais por mês, com barra de orçamento por categoria e filtro por pessoa
-- **🕘 Últimos lançamentos** — lista os últimos 30, com filtro por mês, busca e filtro por pessoa
-- **💾 Fazer backup agora** — cria uma cópia da planilha no Drive na hora
+- **+ Novo lançamento** — abre o wizard (cor azul)
+- **⏳ Pendente** — mostra as contas a pagar do mês (cor laranja)
+- **📊 Ver resumo do mês** — totais por mês, com barra de orçamento por categoria e filtro por pessoa (cor azul)
+- **🕘 Últimos lançamentos** — lista os últimos 30, com filtro por mês, busca e filtro por pessoa (cor laranja)
+- **💾 Fazer backup agora** — cria uma cópia da planilha no Drive na hora (cor azul)
 - **📈 Dashboard** — gráficos dos últimos 12 meses (acessível pelo botão ao lado da engrenagem)
 - **⚙️ Gerenciar Categorias** — tela de edição de categorias (acessível pelo botão ao lado do dashboard)
 
@@ -238,18 +239,23 @@ Se for parcelado, cada parcela vira uma linha na planilha, com uma data por mês
 
 Se tiver entrada (B-5), a entrada vira uma linha avulsa (com a data do mês escolhido), e as parcelas do restante começam no mês seguinte.
 
-### Botão "Desfazer" (Feature 2)
+### Tela de Pendentes (Contas a Pagar)
 
-Ao salvar um lançamento (que não seja edição), a tela de sucesso mostra um botão **"↩️ Desfazer (excluir este lançamento)"**. Ele:
+- Mostra apenas as **despesas não pagas** (ignora receitas e o que já está marcado como "Pago = Sim").
+- O filtro por mês é feito **no próprio celular**, comparando o texto da data (`dd/MM/yyyy`) para não depender do fuso horário do Google Sheets.
+- Cada item tem botões para **Marcar pago**, **Editar** e **Excluir**.
+- No topo, aparece o total a pagar do mês selecionado.
+
+### Botão "Desfazer"
+
+Ao salvar um lançamento (que não seja edição), a tela de sucesso mostra um botão **"↩️ Desfazer"**. Ele:
 - Identifica o lançamento recém-criado (avulso, pela data/hora/categoria; ou parcelado, pelo `grupoId`).
 - Remove da planilha com confirmação.
 - Volta pra home.
 
-Isso é útil pra quando você digita errado (ex: 1200 em vez de 120) e quer refazer rapidinho.
-
 ### Últimos lançamentos — ações
 
-- **Filtro por pessoa** — toggle "Casal / Lu / Thi" acima do filtro de mês
+- **Filtro por pessoa** — toggle "Casal / Lu / Thi"
 - **Marcar pago / Desfazer pago** — muda o status, com um toque
 - **Duplicar** — abre o wizard já preenchido (bom pra contas fixas)
 - **Editar** — abre o wizard com os dados atuais
@@ -259,29 +265,25 @@ Isso é útil pra quando você digita errado (ex: 1200 em vez de 120) e quer ref
   - Se for avulso, exclui direto (com confirmação)
   - Se for parcela, pergunta: **só esta** ou **todo o parcelamento** (exclui as pendentes, preserva as pagas)
 
-### Resumo do mês — filtro por pessoa (Feature 4)
+### Resumo do mês
 
-No topo do Resumo, há um toggle "Casal / Lu / Thi". Ao trocar:
-- Os cards de Entradas/Saídas e os chips de Saldo são recalculados.
-- A lista de categorias e o gráfico de pizza também são filtrados.
-- O export CSV respeita o filtro (exporta só da pessoa escolhida).
+- **Filtro por pessoa**: toggle "Casal / Lu / Thi" no topo.
+- **Cards de Entradas/Saídas** e chips de Saldo.
+- **Lista por categoria**, com barra de orçamento (verde/amarelo/vermelho).
+- **Gráfico de pizza** (SVG puro) por bloco + **barras horizontais** "Onde mais gastou".
+- **Export CSV** do mês (respeita o filtro por pessoa).
 
-### Dashboard (Feature 8)
-
-Acessível pelo botão **📈** na home (ao lado da engrenagem). Mostra:
+### Dashboard
 
 - **Toggle "Casal / Lu / Thi"** no topo.
-- **4 cards de resumo**: Total gasto (12m), Média mensal, Melhor mês (maior saldo), Pior mês (menor saldo).
-- **Gráfico de linha** (SVG puro) com Entradas, Saídas e Saldo dos últimos 12 meses, com linha do zero em destaque.
-- **Comparativo de categorias**: barras horizontais com o total de saídas de cada mês (do mais recente pro mais antigo).
+- **4 cards de resumo**: Total gasto (12m), Média mensal, Melhor mês, Pior mês.
+- **Gráfico de linha** (SVG puro) com Entradas, Saídas e Saldo dos últimos 12 meses.
+- **Comparativo de categorias**: barras horizontais com o total de saídas de cada mês.
 - **Destaques do ano**: 4 cards (Total de saídas, Total de entradas, Média de saídas, Meses com dados).
 
-### Aviso de edição manual em Categorias (Feature 1)
+### Aviso de edição manual em Categorias
 
-Se você editar a aba **Categorias** direto na planilha (em vez de usar o app no celular), o script mostra um `toast` no canto da tela:
-> "Você editou a aba Categorias direto na planilha. Os lançamentos antigos NÃO são atualizados automaticamente. Se precisar, corrija os lançamentos ou use o app no celular (tela ⚙️ Gerenciar categorias) para renomear com segurança."
-
-**Por que isso?** O app, quando renomeia uma categoria, também atualiza todos os lançamentos antigos com aquela categoria. A edição manual na planilha **não faz isso**, o que pode deixar lançamentos órfãos. O aviso é só um lembrete — não bloqueia nada.
+Se você editar a aba **Categorias** direto na planilha, o script mostra um `toast` no canto da tela lembrando que os lançamentos antigos **não** são atualizados automaticamente. Prefira usar o app (⚙️ → Renomear) pra renomear com segurança.
 
 ### Backup automático
 
@@ -308,31 +310,32 @@ Se você editar a aba **Categorias** direto na planilha (em vez de usar o app no
 
 ## Solução de problemas
 
+### Pendentes não mostra nada (mesmo tendo contas a pagar)
+
+Verifique se:
+1. As contas que você espera ver estão com **Pago = Não** na planilha (coluna H).
+2. O mês selecionado no topo da tela é o mês certo.
+3. O app foi fechado e reaberto depois da última atualização (pra limpar o cache).
+
+Se mesmo assim não aparecer, rode **Financeiro > Limpar cache do app** na planilha e recarregue o app.
+
+### Datas pulando um dia (ex: lançamento dia 1 aparecendo no dia 30 do mês anterior)
+
+Isso é o Google Sheets tentando "corrigir" o fuso horário. O app já está blindado contra isso (salva a data como texto), mas se lançamentos antigos estiverem bagunçados, você pode:
+1. Na aba **Lançamentos**, selecionar as colunas **B (Data)** e **C (Hora)** inteiras.
+2. Ir em **Formatar > Número > Texto sem formatação**.
+3. Corrigir manualmente as linhas que estiverem com data errada.
+
 ### Parcelas aparecem como "2026-07-01T03:00:00.000Z" no Resumo
 
-Sintoma: no app, ao lado de uma categoria parcelada, aparece uma tag azul com algo tipo `2026-07-01T03:00:00.000Z` em vez de `1/6`.
-
-Causa: o Google Sheets converteu o texto `1/6` da coluna J em data.
-
-Solução:
-
+O Google Sheets converteu o texto `1/6` da coluna J em data. Solução:
 1. Na aba **Lançamentos**, selecione a coluna **J** inteira.
 2. Vá em **Formatar > Número > Texto sem formatação**.
-3. Nas linhas que já estão bagunçadas, digite por cima o valor certo (ex: `1/6`, `2/6`).
-
-O app já está protegido contra isso (envia com aspa simples e o script ignora datas na leitura), mas a planilha fica mais limpa e organizada se você fizer o ajuste uma vez.
-
-### "Você editou a aba Categorias direto na planilha" (toast)
-
-Isso é a Feature 1 funcionando. Significa que você renomeou/adicionou/excluiu uma categoria direto na planilha, em vez de usar o app no celular. Os lançamentos antigos **não foram atualizados** automaticamente. Se quiser renomear com segurança, use o app (⚙️ → Renomear).
+3. Nas linhas bagunçadas, digite por cima o valor certo (ex: `1/6`, `2/6`).
 
 ### "Não deu pra salvar: The string did not match the expected pattern."
 
-Erro do Safari do iPhone. Já resolvido desde a versão do Bloco C, mas se reaparecer: verifique se a versão publicada do `app.js` é a mais recente. Limpe o cache do service worker no iPhone (remove o app da tela de início e adiciona de novo).
-
-### "Não deu pra carregar: [mensagem]"
-
-Provavelmente internet. Verifique se o script do Apps Script ainda está implantado como "Nova versão" mais recente.
+Erro do Safari do iPhone. Verifique se a versão publicada do `app.js` é a mais recente. Limpe o cache do service worker no iPhone (remove o app da tela de início e adiciona de novo).
 
 ### Dados antigos aparecendo (lançamento novo não aparece)
 
@@ -344,17 +347,16 @@ O Apps Script foi republicado mas a implantação não. Vá em **Implantar > Ger
 
 ### Lançamento não aparece na planilha
 
-1. Verifique se o `SCRIPT_URL` no `app.js` está correto
-2. Verifique se o script está implantado como Aplicativo da Web, "Qualquer pessoa"
-3. Confira **Execuções** no Apps Script (barra lateral esquerda) — se tem erro recente, ele diz o motivo
+1. Verifique se o `SCRIPT_URL` no `app.js` está correto.
+2. Verifique se o script está implantado como Aplicativo da Web, "Qualquer pessoa".
+3. Confira **Execuções** no Apps Script — se tem erro recente, ele diz o motivo.
 
 ### Lentidão
 
-O servidor do Apps Script leva ~1 segundo pra responder, e o celular adiciona 0,5 a 2 segundos de rede. Se estiver **muito** mais lento que isso:
-
-- Confirme que o warmup está rodando (Apps Script > Acionadores > warmup a cada 5 min)
-- Teste com Wi-Fi vs 4G — se for só no 4G, é a rede, não o app
-- Se persistir, cheque **Execuções** no Apps Script por anomalias
+O servidor do Apps Script leva ~1 segundo pra responder, e o celular adiciona 0,5 a 2 segundos de rede. Se estiver muito mais lento:
+- Confirme que o warmup está rodando (Apps Script > Acionadores > warmup a cada 5 min).
+- Teste com Wi-Fi vs 4G.
+- Se persistir, cheque **Execuções** no Apps Script por anomalias.
 
 ### "Nenhum e-mail configurado"
 
@@ -374,31 +376,24 @@ Vá na aba **Config** da planilha e preencha `email_1` e/ou `email_2`.
 
 - **Nada no dia a dia.** O app cuida de tudo.
 - **Ao editar `Code.gs`:** republicar uma **Nova versão** da implantação (Implantar > Gerenciar implantações > lápis > Nova versão).
-- **Ao editar `app.js` / `style.css` / `index.html`:** subir pro GitHub. E sempre que subir, **bumpar a versão do `CACHE_NAME` no `service-worker.js`** (ex: `v17` → `v18`), senão o celular pode continuar rodando a versão antiga em cache. Depois de subir, feche o app por completo no celular e reabra.
+- **Ao editar `app.js` / `style.css` / `index.html`:** subir pro GitHub. E sempre que subir, **bumpar a versão do `CACHE_NAME` no `service-worker.js`** (ex: `v21` → `v22`), senão o celular pode continuar rodando a versão antiga em cache. Depois de subir, feche o app por completo no celular e reabra.
 
 ### Categorias e orçamentos
 
 Mudam direto na planilha, sem subir nada:
+- **Categorias**: edite a aba "Categorias" (Bloco + Categoria) — mas prefira o app no celular, que atualiza os lançamentos antigos automaticamente.
+- **Orçamentos**: edite a aba "Orçamentos" (Bloco + Categoria + Limite).
+- **Avisos**: edite a aba "Config" (e-mails e chaves liga/desliga).
 
-- **Categorias**: edite a aba "Categorias" (Bloco + Categoria) — mas prefira o app no celular, que atualiza os lançamentos antigos automaticamente
-- **Orçamentos**: edite a aba "Orçamentos" (Bloco + Categoria + Limite)
-- **Avisos**: edite a aba "Config" (e-mails e chaves liga/desliga)
-
-Depois de editar **Categorias** ou **Orçamentos**, rode **Financeiro > Limpar cache do app** pra forçar a próxima leitura a pegar os valores novos.
+Depois de editar **Categorias** ou **Orçamentos**, rode **Financeiro > Limpar cache do app**.
 
 ### Se a planilha crescer muito
 
-O app lê todas as linhas e filtra o mês no servidor. Funciona bem mesmo com planilhas grandes (testado com mais de 10 mil linhas). Se um dia ficar lento, considere arquivar anos anteriores em outra planilha.
-
-### Histórico de versões do Google Sheets
-
-Além do backup automático, o próprio Sheets guarda um histórico de versões. Em caso de catástrofe, **Arquivo > Histórico de versões** na planilha pode te salvar.
+O app lê todas as linhas e filtra no servidor/celular. Funciona bem mesmo com planilhas grandes (testado com mais de 10 mil linhas). Se um dia ficar lento, considere arquivar anos anteriores em outra planilha.
 
 ---
 
 ## Replicar o app para outra pessoa
-
-Se alguém quiser usar o próprio app (com a própria planilha), o processo é:
 
 1. **Duplicar a estrutura**: criar uma planilha em branco, colar o `Code.gs`, rodar as 5 configurações do menu Financeiro.
 2. **Implantar o script** na nova planilha (Aplicativo da Web, Qualquer pessoa) e copiar a URL.
