@@ -1306,18 +1306,13 @@ async function fetchHistorico(quem) {
   return hist;
 }
 
+// CORREÇÃO DEFINITIVA: Sempre ignora o cache para garantir que as pendências apareçam
 async function fetchPendencias(mes, quem) {
-  const chave = `pendencias::${mes}::${quem || "todos"}`;
-  const cache = cacheGet(chave);
-  if (cache) return cache;
-
   let url = `${SCRIPT_URL}?pendencias=1&mes=${encodeURIComponent(mes)}`;
   if (quem) url += `&quem=${encodeURIComponent(quem)}`;
   const json = await fetch(url).then((r) => r.json());
   if (json.status !== "ok") throw new Error(json.message || "Falha ao consultar pendências.");
-  const itens = json.itens || [];
-  cachePut(chave, itens);
-  return itens;
+  return json.itens || [];
 }
 
 // ============================================================
@@ -1497,6 +1492,8 @@ function renderPendencias() {
     carregarPendencias(el.querySelector("#pendenciasResultado"), state.pendenciasMes, state.pendenciasQuem);
   });
   
+  // Força a limpeza do cache antes de carregar
+  cacheInvalida();
   carregarPendencias(el.querySelector("#pendenciasResultado"), state.pendenciasMes, state.pendenciasQuem);
   instalarBotaoTopo();
 }
@@ -1504,14 +1501,13 @@ function renderPendencias() {
 function carregarPendencias(container, mesLabel, quem) {
   return comSkeleton(
     container,
-    () => htmlSkeletonCartoes(4), // Reaproveita o skeleton dos cartões
+    () => htmlSkeletonCartoes(4),
     () => {
       if (SCRIPT_URL.includes("COLE_AQUI")) throw new Error("O app ainda não foi conectado à planilha.");
       return fetchPendencias(mesLabel, quem);
     },
     (itens) => gerarHtmlPendencias(itens),
     () => {
-      // Após renderizar, ativa os botões
       const containerEl = document.getElementById("pendenciasResultado");
       if (!containerEl) return;
       
@@ -1550,7 +1546,6 @@ function gerarHtmlPendencias(itens) {
     `;
   }
 
-  // Separa Saídas (a pagar) de Entradas (a receber)
   const aPagar = itens.filter((it) => it.bloco !== "Receita");
   const aReceber = itens.filter((it) => it.bloco === "Receita");
 
@@ -1622,7 +1617,6 @@ async function alternarPagoPendencia(item) {
     if (json.status !== "ok") throw new Error(json.message || "Falha ao atualizar.");
     
     cacheInvalida();
-    // Recarrega a lista pra sumir com o item
     carregarPendencias(
       document.getElementById("pendenciasResultado"),
       state.pendenciasMes,
