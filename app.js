@@ -278,6 +278,10 @@ const state = {
   resumoQuem: "",
   dashboardQuem: "",
   
+  // Pendências
+  pendenciasMes: null,
+  pendenciasQuem: "",
+  
   // Edição
   editingId: null, editingMeta: null,
   editingEscopo: null,
@@ -313,7 +317,7 @@ backBtn.addEventListener("click", () => {
   if (state.screen === "wizard") {
     if (state.step <= 1) goHome();
     else goToStep(state.step - 1);
-  } else if (state.screen === "resumo" || state.screen === "recentes" || state.screen === "config" || state.screen === "dashboard") {
+  } else if (state.screen === "resumo" || state.screen === "recentes" || state.screen === "config" || state.screen === "dashboard" || state.screen === "pendencias") {
     goHome();
   }
 });
@@ -339,6 +343,11 @@ function goResumo()     { state.screen = "resumo"; if (!state.resumoMes) state.r
 function goRecentes()   { state.screen = "recentes"; render(); }
 function goConfig()     { state.screen = "config"; render(); }
 function goDashboard()  { state.screen = "dashboard"; render(); }
+function goPendencias() { 
+  state.screen = "pendencias"; 
+  if (!state.pendenciasMes) state.pendenciasMes = mesAtualLabel(); 
+  render(); 
+}
 
 function updateProgress() {
   const isWizard = state.screen === "wizard" && state.step >= 1 && state.step <= TOTAL_STEPS;
@@ -361,6 +370,7 @@ function render() {
   if (state.screen === "recentes")  return renderRecentes();
   if (state.screen === "config")    return renderConfig();
   if (state.screen === "dashboard") return renderDashboard();
+  if (state.screen === "pendencias") return renderPendencias();
   switch (state.step) {
     case 1: renderQuem(); break;
     case 2: renderBloco(); break;
@@ -433,6 +443,8 @@ function renderHome() {
     grid.appendChild(b);
   };
   mk("tile-fixa", "+ Novo lançamento", "Registrar um gasto ou recebimento", () => { resetState(); goToStep(1); });
+  // NOVO TILE: Pendências
+  mk("tile-variavel", "⏳ Contas a Pagar/Receber", "Ver pendências do mês", () => goPendencias());
   mk("tile-variavel", "📊 Ver resumo do mês", "Consultar totais por categoria", () => goResumo());
   mk("tile-receita", "🕘 Últimos lançamentos", "Ver, editar, marcar como pago ou excluir", () => goRecentes());
   mk("tile-backup", "💾 Fazer backup agora", "Salvar uma cópia da planilha no Drive", () => fazerBackupAgora());
@@ -986,7 +998,7 @@ async function verificarOrcamentoNoLancamento(container, categoriaLabel) {
 }
 
 // ============================================================
-// Salvar (modificado para guardar IDs para o Undo)
+// Salvar
 // ============================================================
 async function salvar(button, errorSlot) {
   errorSlot.innerHTML = "";
@@ -1147,7 +1159,6 @@ async function salvar(button, errorSlot) {
     }).then((r) => r.json());
     if (json.status !== "ok") throw new Error(json.message || "A planilha recusou o lançamento.");
     
-    // Precisamos pegar o ID. Como criarUm_ não retorna, vamos buscar nos recentes depois.
     state.ultimoLancamentoIds = { recente: true, dataISO, hora, categoria: categoriaFinal };
     
     cacheInvalida();
@@ -1159,9 +1170,6 @@ async function salvar(button, errorSlot) {
   }
 }
 
-// ============================================================
-// FEATURE 2: renderSucesso com botão Desfazer
-// ============================================================
 function renderSucesso() {
   const foiEdicao = !!state.editingId || !!state.editingEscopo;
   const foiParcelado = state.parcelado && state.quantidadeParcelas > 1;
@@ -1211,13 +1219,11 @@ async function desfazerLancamento(btn) {
     const ids = [];
     
     if (state.ultimoLancamentoIds.grupoId) {
-      // Parcelado: busca todos os IDs do grupo
       const itens = await fetchRecentes({ limite: 100, semCache: true });
       itens.forEach((it) => {
         if (it.grupoId === state.ultimoLancamentoIds.grupoId) ids.push(it.id);
       });
     } else if (state.ultimoLancamentoIds.recente) {
-      // À vista: busca o ID pelo matching de dados
       const itens = await fetchRecentes({ limite: 15, semCache: true });
       const alvo = state.ultimoLancamentoIds;
       const encontrado = itens.find((it) =>
@@ -1298,6 +1304,20 @@ async function fetchHistorico(quem) {
   const hist = json.historico || [];
   cachePut(chave, hist);
   return hist;
+}
+
+async function fetchPendencias(mes, quem) {
+  const chave = `pendencias::${mes}::${quem || "todos"}`;
+  const cache = cacheGet(chave);
+  if (cache) return cache;
+
+  let url = `${SCRIPT_URL}?pendencias=1&mes=${encodeURIComponent(mes)}`;
+  if (quem) url += `&quem=${encodeURIComponent(quem)}`;
+  const json = await fetch(url).then((r) => r.json());
+  if (json.status !== "ok") throw new Error(json.message || "Falha ao consultar pendências.");
+  const itens = json.itens || [];
+  cachePut(chave, itens);
+  return itens;
 }
 
 // ============================================================
@@ -1414,7 +1434,7 @@ async function exportarMesCsv(botao) {
 }
 
 // ============================================================
-// FEATURE 4: Resumo com toggle Casal/Lu/Thi
+// Toggle "Quem" (Casal / Lu / Thi)
 // ============================================================
 function renderToggleQuem(atual, onChange, extraClass) {
   const opcoes = [
@@ -1441,6 +1461,181 @@ function renderToggleQuem(atual, onChange, extraClass) {
   return wrap;
 }
 
+// ============================================================
+// NOVA TELA: Pendências do Mês
+// ============================================================
+function renderPendencias() {
+  const el = screenEl(`
+    <h2 class="screen-title">Contas a Pagar/Receber</h2>
+    <p class="screen-sub">Mostra o que ainda não foi marcado como pago/recebido.</p>
+    
+    <div id="toggleQuemSlot" style="margin-bottom:16px;"></div>
+    
+    <p class="field-label">Mês</p>
+    <select class="mes-select" id="mesSelect" style="margin-bottom:18px;"></select>
+    
+    <div id="pendenciasResultado"></div>
+  `);
+  
+  const toggleSlot = el.querySelector("#toggleQuemSlot");
+  toggleSlot.appendChild(renderToggleQuem(state.pendenciasQuem, (novoQuem) => {
+    state.pendenciasQuem = novoQuem;
+    carregarPendencias(el.querySelector("#pendenciasResultado"), state.pendenciasMes, state.pendenciasQuem);
+  }));
+  
+  const select = el.querySelector("#mesSelect");
+  const opcoes = gerarOpcoesDeMes();
+  gerarMesesLancamento().forEach((m) => { if (!opcoes.includes(m.label)) opcoes.push(m.label); });
+  opcoes.forEach((label) => {
+    const opt = document.createElement("option");
+    opt.value = label; opt.textContent = label;
+    if (label === state.pendenciasMes) opt.selected = true;
+    select.appendChild(opt);
+  });
+  select.addEventListener("change", () => {
+    state.pendenciasMes = select.value;
+    carregarPendencias(el.querySelector("#pendenciasResultado"), state.pendenciasMes, state.pendenciasQuem);
+  });
+  
+  carregarPendencias(el.querySelector("#pendenciasResultado"), state.pendenciasMes, state.pendenciasQuem);
+  instalarBotaoTopo();
+}
+
+function carregarPendencias(container, mesLabel, quem) {
+  return comSkeleton(
+    container,
+    () => htmlSkeletonCartoes(4), // Reaproveita o skeleton dos cartões
+    () => {
+      if (SCRIPT_URL.includes("COLE_AQUI")) throw new Error("O app ainda não foi conectado à planilha.");
+      return fetchPendencias(mesLabel, quem);
+    },
+    (itens) => gerarHtmlPendencias(itens),
+    () => {
+      // Após renderizar, ativa os botões
+      const containerEl = document.getElementById("pendenciasResultado");
+      if (!containerEl) return;
+      
+      containerEl.querySelectorAll('[data-acao="pago"]').forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = JSON.parse(btn.dataset.item);
+          alternarPagoPendencia(item);
+        });
+      });
+      
+      containerEl.querySelectorAll('[data-acao="editar"]').forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = JSON.parse(btn.dataset.item);
+          iniciarEdicao(item, itens);
+        });
+      });
+      
+      containerEl.querySelectorAll('[data-acao="excluir"]').forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = JSON.parse(btn.dataset.item);
+          excluirItem(item, itens, containerEl);
+        });
+      });
+    }
+  );
+}
+
+function gerarHtmlPendencias(itens) {
+  if (!itens || itens.length === 0) {
+    return `
+      <div class="convite-inicial">
+        <span class="icone">🎉</span>
+        <strong>Tudo em dia!</strong><br>
+        Nenhuma pendência encontrada para este mês.
+      </div>
+    `;
+  }
+
+  // Separa Saídas (a pagar) de Entradas (a receber)
+  const aPagar = itens.filter((it) => it.bloco !== "Receita");
+  const aReceber = itens.filter((it) => it.bloco === "Receita");
+
+  const totalPagar = aPagar.reduce((s, it) => s + it.valor, 0);
+  const totalReceber = aReceber.reduce((s, it) => s + it.valor, 0);
+
+  let html = `
+    <div class="tile-grid cols-2" style="margin-bottom: 18px;">
+      <div class="tile tile-cartao" style="padding: 14px;">
+        A Pagar
+        <span class="tile-hint" style="font-size:16px; color: var(--ink); font-weight:700;">R$ ${formatarMoeda(totalPagar)}</span>
+        <span class="tile-hint">${aPagar.length} conta(s)</span>
+      </div>
+      <div class="tile tile-receita" style="padding: 14px;">
+        A Receber
+        <span class="tile-hint" style="font-size:16px; color: var(--ink); font-weight:700;">R$ ${formatarMoeda(totalReceber)}</span>
+        <span class="tile-hint">${aReceber.length} valor(es)</span>
+      </div>
+    </div>
+  `;
+
+  if (aPagar.length > 0) {
+    html += `<p class="field-label" style="margin-top:14px;">A Pagar</p>`;
+    html += `<div class="cat-list" style="margin-bottom: 22px;">`;
+    aPagar.forEach((it) => {
+      html += gerarCartaoPendencia(it);
+    });
+    html += `</div>`;
+  }
+
+  if (aReceber.length > 0) {
+    html += `<p class="field-label" style="margin-top:14px;">A Receber</p>`;
+    html += `<div class="cat-list">`;
+    aReceber.forEach((it) => {
+      html += gerarCartaoPendencia(it);
+    });
+    html += `</div>`;
+  }
+
+  return html;
+}
+
+function gerarCartaoPendencia(item) {
+  const parcelaTag = item.parcela ? `<span class="tag-parcela">${item.parcela}</span>` : "";
+  const itemJson = JSON.stringify(item).replace(/'/g, "&#39;");
+  
+  return `
+    <div class="cat-item" style="display:flex; flex-direction:column; gap:8px;">
+      <div>
+        <strong class="valor-principal">${item.categoria}</strong>${parcelaTag} — <strong class="valor-principal">R$ ${formatarMoeda(item.valor)}</strong><br>
+        <span style="font-size:12px; color:var(--ink-soft);">${item.quem} · ${item.bloco} · ${item.data} ${item.hora}</span>
+      </div>
+      <div class="row-acoes">
+        <button class="btn-mini pago" data-acao="pago" data-item='${itemJson}'>✓ Marcar pago</button>
+        <button class="btn-mini" data-acao="editar" data-item='${itemJson}'>Editar</button>
+        <button class="btn-mini excluir" data-acao="excluir" data-item='${itemJson}'>Excluir</button>
+      </div>
+    </div>
+  `;
+}
+
+async function alternarPagoPendencia(item) {
+  try {
+    const json = await fetch(SCRIPT_URL, {
+      method: "POST", headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ action: "marcarPago", id: item.id, pago: "Sim" }),
+    }).then((r) => r.json());
+    
+    if (json.status !== "ok") throw new Error(json.message || "Falha ao atualizar.");
+    
+    cacheInvalida();
+    // Recarrega a lista pra sumir com o item
+    carregarPendencias(
+      document.getElementById("pendenciasResultado"),
+      state.pendenciasMes,
+      state.pendenciasQuem
+    );
+  } catch (err) {
+    alert(`Não deu pra atualizar: ${err.message}`);
+  }
+}
+
+// ============================================================
+// Resumo
+// ============================================================
 function renderResumo() {
   const el = screenEl(`
     <h2 class="screen-title">Resumo do mês</h2>
@@ -1741,7 +1936,7 @@ function ativarInteracaoGrafico() {
 }
 
 // ============================================================
-// FEATURE 8: DASHBOARD
+// Dashboard
 // ============================================================
 function renderDashboard() {
   const el = screenEl(`
@@ -1784,9 +1979,9 @@ function gerarHtmlDashboard(historico) {
   const totalEntradas = historico.reduce((s, m) => s + m.entradas, 0);
   const totalSaidas = historico.reduce((s, m) => s + m.saidas, 0);
   const totalGasto = totalSaidas;
+  // Correção do bug de arredondamento na média
   const mediaMensal = Math.round((totalGasto / historico.length) * 100) / 100;
 
-  // Melhor e pior mês (baseado no saldo)
   let melhorMes = null, piorMes = null;
   historico.forEach((m) => {
     if (m.entradas === 0 && m.saidas === 0) return;
@@ -1870,12 +2065,10 @@ function gerarSvgLinha(historico) {
   const LARGURA_GRAFICO = W - PADDING_X * 2;
   const ALTURA_GRAFICO = H - PADDING_Y * 2;
 
-  // Calcula o maior valor absoluto entre as 3 séries para escala
   let maxAbs = 1;
   historico.forEach((m) => {
     maxAbs = Math.max(maxAbs, Math.abs(m.entradas), Math.abs(m.saidas), Math.abs(m.saldo));
   });
-  // Arredonda pra cima pra ficar mais legível
   const potencia = Math.pow(10, Math.floor(Math.log10(maxAbs)));
   const escalaMax = Math.ceil(maxAbs / potencia) * potencia;
 
@@ -1884,8 +2077,7 @@ function gerarSvgLinha(historico) {
 
   const x = (i) => PADDING_X + i * passoX;
   const y = (v) => {
-    // Mapeia de -escalaMax..escalaMax pra ALTURA_GRAFICO..0
-    const proporcao = (v + escalaMax) / (escalaMax * 2); // 0..1
+    const proporcao = (v + escalaMax) / (escalaMax * 2);
     return PADDING_Y + ALTURA_GRAFICO * (1 - proporcao);
   };
 
@@ -1893,10 +2085,8 @@ function gerarSvgLinha(historico) {
   const linhaSaidas = historico.map((m, i) => `${x(i)},${y(m.saidas)}`).join(" ");
   const linhaSaldo = historico.map((m, i) => `${x(i)},${y(m.saldo)}`).join(" ");
 
-  // Linha do zero
   const yZero = y(0);
 
-  // Pontos
   let pontos = "";
   historico.forEach((m, i) => {
     pontos += `<circle cx="${x(i)}" cy="${y(m.entradas)}" r="3" fill="var(--teal)" data-idx="${i}" data-tipo="entradas"/>`;
@@ -1904,7 +2094,6 @@ function gerarSvgLinha(historico) {
     pontos += `<circle cx="${x(i)}" cy="${y(m.saldo)}" r="3" fill="var(--gold)" data-idx="${i}" data-tipo="saldo"/>`;
   });
 
-  // Labels do eixo X (a cada 2 meses pra não poluir)
   let labelsX = "";
   historico.forEach((m, i) => {
     if (i % 2 === 0 || i === n - 1) {
@@ -1927,7 +2116,6 @@ function gerarSvgLinha(historico) {
 }
 
 function gerarHtmlComparativo(historico) {
-  // Agrega saídas por mês (do mais recente pro mais antigo, mas só os que têm dados)
   const comDados = historico.filter(m => m.saidas > 0);
   
   if (comDados.length === 0) {
@@ -1956,10 +2144,7 @@ function gerarHtmlComparativo(historico) {
   `;
 }
 
-function ativarInteracaoLinha() {
-  // Simples: hover nos pontos pra destacar. (Pode ser melhorado depois)
-  // Por ora, deixa o gráfico estático mesmo.
-}
+function ativarInteracaoLinha() {}
 
 // ============================================================
 // CONFIG — Gerenciar Categorias
@@ -2219,7 +2404,7 @@ function modalExcluirCategoria(bloco, categoria, containerAtualizar) {
 }
 
 // ============================================================
-// FEATURE 3: Recentes com filtro por quem
+// Recentes
 // ============================================================
 function renderRecentes() {
   const el = screenEl(`
@@ -2235,7 +2420,6 @@ function renderRecentes() {
   const mesSelect  = el.querySelector("#mesFiltroSelect");
   const listaEl    = el.querySelector("#recentesLista");
 
-  // FEATURE 3: Toggle de quem
   const toggleSlot = el.querySelector("#toggleQuemSlot");
   toggleSlot.appendChild(renderToggleQuem(state.recentesQuem, (novoQuem) => {
     state.recentesQuem = novoQuem;
