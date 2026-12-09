@@ -280,7 +280,6 @@ const state = {
   
   // Pendências
   pendenciasMes: null,
-  pendenciasQuem: "",
   
   // Edição
   editingId: null, editingMeta: null,
@@ -444,10 +443,10 @@ function renderHome() {
   };
   mk("tile-fixa", "+ Novo lançamento", "Registrar um gasto ou recebimento", () => { resetState(); goToStep(1); });
   // NOVO TILE: Pendências
-  mk("tile-variavel", "⏳ Contas a Pagar/Receber", "Ver pendências do mês", () => goPendencias());
-  mk("tile-variavel", "📊 Ver resumo do mês", "Consultar totais por categoria", () => goResumo());
+  mk("tile-variavel", "⏳ Contas a Pagar", "Ver o que ainda falta pagar", () => goPendencias());
+  mk("tile-fixa", "📊 Ver resumo do mês", "Consultar totais por categoria", () => goResumo());
   mk("tile-receita", "🕘 Últimos lançamentos", "Ver, editar, marcar como pago ou excluir", () => goRecentes());
-  mk("tile-backup", "💾 Fazer backup agora", "Salvar uma cópia da planilha no Drive", () => fazerBackupAgora());
+  mk("tile-variavel", "💾 Fazer backup agora", "Salvar uma cópia da planilha no Drive", () => fazerBackupAgora());
 
   el.querySelector("#btnConfig").addEventListener("click", () => goConfig());
   el.querySelector("#btnDashboard").addEventListener("click", () => goDashboard());
@@ -1306,11 +1305,9 @@ async function fetchHistorico(quem) {
   return hist;
 }
 
-// CORREÇÃO DEFINITIVA: Sempre ignora o cache para garantir que as pendências apareçam
-async function fetchPendencias(mes, quem) {
-  let url = `${SCRIPT_URL}?pendencias=1&mes=${encodeURIComponent(mes)}`;
-  if (quem) url += `&quem=${encodeURIComponent(quem)}`;
-  const json = await fetch(url).then((r) => r.json());
+async function fetchPendencias() {
+  // Busca as pendências do servidor sem cache
+  const json = await fetch(`${SCRIPT_URL}?pendencias=1`).then((r) => r.json());
   if (json.status !== "ok") throw new Error(json.message || "Falha ao consultar pendências.");
   return json.itens || [];
 }
@@ -1457,26 +1454,18 @@ function renderToggleQuem(atual, onChange, extraClass) {
 }
 
 // ============================================================
-// NOVA TELA: Pendências do Mês
+// NOVA TELA: Pendências do Mês (Apenas Contas a Pagar)
 // ============================================================
 function renderPendencias() {
   const el = screenEl(`
-    <h2 class="screen-title">Contas a Pagar/Receber</h2>
-    <p class="screen-sub">Mostra o que ainda não foi marcado como pago/recebido.</p>
-    
-    <div id="toggleQuemSlot" style="margin-bottom:16px;"></div>
+    <h2 class="screen-title">Contas a Pagar</h2>
+    <p class="screen-sub">Mostra o que ainda não foi marcado como pago.</p>
     
     <p class="field-label">Mês</p>
     <select class="mes-select" id="mesSelect" style="margin-bottom:18px;"></select>
     
     <div id="pendenciasResultado"></div>
   `);
-  
-  const toggleSlot = el.querySelector("#toggleQuemSlot");
-  toggleSlot.appendChild(renderToggleQuem(state.pendenciasQuem, (novoQuem) => {
-    state.pendenciasQuem = novoQuem;
-    carregarPendencias(el.querySelector("#pendenciasResultado"), state.pendenciasMes, state.pendenciasQuem);
-  }));
   
   const select = el.querySelector("#mesSelect");
   const opcoes = gerarOpcoesDeMes();
@@ -1489,32 +1478,46 @@ function renderPendencias() {
   });
   select.addEventListener("change", () => {
     state.pendenciasMes = select.value;
-    carregarPendencias(el.querySelector("#pendenciasResultado"), state.pendenciasMes, state.pendenciasQuem);
+    carregarPendencias(el.querySelector("#pendenciasResultado"), state.pendenciasMes);
   });
   
-  // Força a limpeza do cache antes de carregar
-  cacheInvalida();
-  carregarPendencias(el.querySelector("#pendenciasResultado"), state.pendenciasMes, state.pendenciasQuem);
+  carregarPendencias(el.querySelector("#pendenciasResultado"), state.pendenciasMes);
   instalarBotaoTopo();
 }
 
-function carregarPendencias(container, mesLabel, quem) {
+function carregarPendencias(container, mesLabel) {
   return comSkeleton(
     container,
     () => htmlSkeletonCartoes(4),
     () => {
       if (SCRIPT_URL.includes("COLE_AQUI")) throw new Error("O app ainda não foi conectado à planilha.");
-      return fetchPendencias(mesLabel, quem);
+      return fetchPendencias();
     },
-    (itens) => gerarHtmlPendencias(itens),
-    () => {
+    (itens) => {
+      // AQUI ACONTECE A MÁGICA: O filtro é feito no celular!
+      const filtrados = itens.filter((it) => {
+        if (!it.data) return false;
+        // it.data é uma string tipo "09/12/2026"
+        const partes = it.data.split("/");
+        if (partes.length !== 3) return false;
+        
+        const mes = parseInt(partes[1], 10) - 1;
+        const mesAlvo = MESES_PT.indexOf(mesLabel.split(" de ")[0]);
+        
+        return mes === mesAlvo;
+      });
+      
+      return gerarHtmlPendencias(filtrados);
+    },
+    (itens) => {
+      // Reativa os botões após renderizar
       const containerEl = document.getElementById("pendenciasResultado");
       if (!containerEl) return;
       
       containerEl.querySelectorAll('[data-acao="pago"]').forEach((btn) => {
         btn.addEventListener("click", () => {
           const item = JSON.parse(btn.dataset.item);
-          alternarPagoPendencia(item);
+          alternarPagoPendencia(item, containerEl);
         });
       });
       
@@ -1541,49 +1544,29 @@ function gerarHtmlPendencias(itens) {
       <div class="convite-inicial">
         <span class="icone">🎉</span>
         <strong>Tudo em dia!</strong><br>
-        Nenhuma pendência encontrada para este mês.
+        Nenhuma conta pendente encontrada para este mês.
       </div>
     `;
   }
 
-  const aPagar = itens.filter((it) => it.bloco !== "Receita");
-  const aReceber = itens.filter((it) => it.bloco === "Receita");
-
-  const totalPagar = aPagar.reduce((s, it) => s + it.valor, 0);
-  const totalReceber = aReceber.reduce((s, it) => s + it.valor, 0);
+  const totalPagar = itens.reduce((s, it) => s + it.valor, 0);
 
   let html = `
-    <div class="tile-grid cols-2" style="margin-bottom: 18px;">
+    <div class="tile-grid" style="margin-bottom: 18px;">
       <div class="tile tile-cartao" style="padding: 14px;">
-        A Pagar
+        Total a Pagar
         <span class="tile-hint" style="font-size:16px; color: var(--ink); font-weight:700;">R$ ${formatarMoeda(totalPagar)}</span>
-        <span class="tile-hint">${aPagar.length} conta(s)</span>
-      </div>
-      <div class="tile tile-receita" style="padding: 14px;">
-        A Receber
-        <span class="tile-hint" style="font-size:16px; color: var(--ink); font-weight:700;">R$ ${formatarMoeda(totalReceber)}</span>
-        <span class="tile-hint">${aReceber.length} valor(es)</span>
+        <span class="tile-hint">${itens.length} conta(s)</span>
       </div>
     </div>
+    <div class="cat-list">
   `;
-
-  if (aPagar.length > 0) {
-    html += `<p class="field-label" style="margin-top:14px;">A Pagar</p>`;
-    html += `<div class="cat-list" style="margin-bottom: 22px;">`;
-    aPagar.forEach((it) => {
-      html += gerarCartaoPendencia(it);
-    });
-    html += `</div>`;
-  }
-
-  if (aReceber.length > 0) {
-    html += `<p class="field-label" style="margin-top:14px;">A Receber</p>`;
-    html += `<div class="cat-list">`;
-    aReceber.forEach((it) => {
-      html += gerarCartaoPendencia(it);
-    });
-    html += `</div>`;
-  }
+  
+  itens.forEach((it) => {
+    html += gerarCartaoPendencia(it);
+  });
+  
+  html += `</div>`;
 
   return html;
 }
@@ -1607,7 +1590,7 @@ function gerarCartaoPendencia(item) {
   `;
 }
 
-async function alternarPagoPendencia(item) {
+async function alternarPagoPendencia(item, container) {
   try {
     const json = await fetch(SCRIPT_URL, {
       method: "POST", headers: { "Content-Type": "text/plain" },
@@ -1617,11 +1600,7 @@ async function alternarPagoPendencia(item) {
     if (json.status !== "ok") throw new Error(json.message || "Falha ao atualizar.");
     
     cacheInvalida();
-    carregarPendencias(
-      document.getElementById("pendenciasResultado"),
-      state.pendenciasMes,
-      state.pendenciasQuem
-    );
+    carregarPendencias(container, state.pendenciasMes);
   } catch (err) {
     alert(`Não deu pra atualizar: ${err.message}`);
   }
