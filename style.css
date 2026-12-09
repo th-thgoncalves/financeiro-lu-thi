@@ -1462,3 +1462,22 @@ input[type="search"].search-input::-webkit-search-cancel-button {
   color: var(--ink);
   line-height: 1.2;
 }
+
+/* ============================================================
+   CORES PERSONALIZADAS DA TELA INICIAL
+   ============================================================ */
+
+/* Cor 1 (Azul/Verde Água) - Para Novo Lançamento, Resumo, Backup */
+.tile.btn-cor-1, 
+.tile.btn-cor-3,
+.tile.btn-cor-5 {
+  border-color: var(--teal);
+  background: var(--teal-tint);
+}
+
+/* Cor 2 (Laranja/Terracota) - Para Contas a Pagar, Últimos Lançamentos */
+.tile.btn-cor-2,
+.tile.btn-cor-4 {
+  border-color: var(--gold);
+  background: var(--gold-tint);
+}
