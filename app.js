@@ -436,17 +436,19 @@ function renderHome() {
   const grid = el.querySelector("#homeGrid");
   const mk = (classe, titulo, hint, onClick) => {
     const b = document.createElement("button");
-    b.className = `tile ${classe}`;
+    // Adicionamos a classe 'tile' e a classe de cor específica
+    b.className = `tile ${classe}`; 
     b.innerHTML = `${titulo}<span class="tile-hint">${hint}</span>`;
     b.addEventListener("click", onClick);
     grid.appendChild(b);
   };
-  mk("tile-fixa", "+ Novo lançamento", "Registrar um gasto ou recebimento", () => { resetState(); goToStep(1); });
-  // NOVO TILE: Pendências
-  mk("tile-variavel", "⏳ Contas a Pagar", "Ver o que ainda falta pagar", () => goPendencias());
-  mk("tile-fixa", "📊 Ver resumo do mês", "Consultar totais por categoria", () => goResumo());
-  mk("tile-receita", "🕘 Últimos lançamentos", "Ver, editar, marcar como pago ou excluir", () => goRecentes());
-  mk("tile-variavel", "💾 Fazer backup agora", "Salvar uma cópia da planilha no Drive", () => fazerBackupAgora());
+
+  // Usando as novas classes de cor na ordem desejada
+  mk("btn-cor-1", "+ Novo lançamento", "Registrar um gasto ou recebimento", () => { resetState(); goToStep(1); });
+  mk("btn-cor-2", "⏳ Contas a Pagar", "Ver o que ainda falta pagar", () => goPendencias());
+  mk("btn-cor-3", "📊 Ver resumo do mês", "Consultar totais por categoria", () => goResumo());
+  mk("btn-cor-4", "🕘 Últimos lançamentos", "Ver, editar, marcar como pago ou excluir", () => goRecentes());
+  mk("btn-cor-5", "💾 Fazer backup agora", "Salvar uma cópia da planilha no Drive", () => fazerBackupAgora());
 
   el.querySelector("#btnConfig").addEventListener("click", () => goConfig());
   el.querySelector("#btnDashboard").addEventListener("click", () => goDashboard());
