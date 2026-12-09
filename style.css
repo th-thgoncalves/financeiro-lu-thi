@@ -232,10 +232,12 @@ button {
   color: var(--ink-soft);
 }
 
+/* NOVO: Cores alternadas para os tiles da Home */
 .tile.tile-fixa { border-color: var(--teal); background: var(--teal-tint); }
 .tile.tile-variavel { border-color: var(--gold); background: var(--gold-tint); }
 .tile.tile-cartao { border-color: var(--brick); background: var(--brick-tint); }
 .tile.tile-receita { border-color: var(--teal-dark); background: var(--teal-tint); }
+.tile.tile-backup { border-color: var(--line); background: var(--paper-2); }
 
 /* ---------- Category list ---------- */
 .cat-list {
@@ -456,7 +458,7 @@ button {
   max-width: 280px;
 }
 
-/* FEATURE 2: Botão desfazer */
+/* Botão desfazer */
 .btn-desfazer {
   margin-top: 8px;
   border: 1px solid var(--gold);
@@ -1225,13 +1227,12 @@ input[type="search"].search-input::-webkit-search-cancel-button {
    GERENCIAR CATEGORIAS
    ============================================================ */
 
-/* Tile de engrenagem no fim da home — empurrado pro rodapé */
 .tile-config {
   display: flex;
   justify-content: center;
   gap: 14px;
-  margin-top: auto;      /* Empurra pro rodapé da tela */
-  padding-top: 24px;     /* Respiro em telas pequenas */
+  margin-top: auto;
+  padding-top: 24px;
 }
 
 .btn-config {
@@ -1250,7 +1251,6 @@ input[type="search"].search-input::-webkit-search-cancel-button {
 
 .btn-config:active { transform: scale(0.94); }
 
-/* Cabeçalho de cada bloco na tela de gerenciar */
 .config-bloco {
   margin-bottom: 24px;
 }
@@ -1276,7 +1276,6 @@ input[type="search"].search-input::-webkit-search-cancel-button {
   flex-shrink: 0;
 }
 
-/* Linha de categoria na tela de gerenciar */
 .config-categoria {
   display: flex;
   align-items: center;
@@ -1318,7 +1317,6 @@ input[type="search"].search-input::-webkit-search-cancel-button {
 
 .config-btn-acao.excluir { color: var(--brick); }
 
-/* Botão de adicionar categoria */
 .config-add {
   width: 100%;
   border: 1px dashed var(--line);
@@ -1339,7 +1337,6 @@ input[type="search"].search-input::-webkit-search-cancel-button {
 
 .config-add:active { background: var(--paper-2); }
 
-/* Estado de carregando dentro da tela de config */
 .config-loading {
   text-align: center;
   padding: 40px 0;
@@ -1348,7 +1345,7 @@ input[type="search"].search-input::-webkit-search-cancel-button {
 }
 
 /* ============================================================
-   FEATURE 3 e 4: TOGGLE "QUEM" (Casal / Lu / Thi)
+   TOGGLE "QUEM" (Casal / Lu / Thi)
    ============================================================ */
 
 .toggle-quem {
@@ -1382,7 +1379,7 @@ input[type="search"].search-input::-webkit-search-cancel-button {
 .toggle-quem-btn:active { transform: scale(0.97); }
 
 /* ============================================================
-   FEATURE 8: DASHBOARD
+   DASHBOARD
    ============================================================ */
 
 .dashboard-grafico-linha-wrap {
