@@ -445,7 +445,7 @@ function renderHome() {
 
   // Usando as novas classes de cor na ordem desejada
   mk("btn-cor-1", "+ Novo lançamento", "Registrar um gasto ou recebimento", () => { resetState(); goToStep(1); });
-  mk("btn-cor-2", "⏳ Contas a Pagar", "Ver o que ainda falta pagar", () => goPendencias());
+  mk("btn-cor-2", "⏳ Aguardando pagamento", "Ver o que ainda falta pagar", () => goPendencias());
   mk("btn-cor-3", "📊 Ver resumo do mês", "Consultar totais por categoria", () => goResumo());
   mk("btn-cor-4", "🕘 Últimos lançamentos", "Ver, editar, marcar como pago ou excluir", () => goRecentes());
   mk("btn-cor-5", "💾 Fazer backup agora", "Salvar uma cópia da planilha no Drive", () => fazerBackupAgora());
@@ -1460,7 +1460,7 @@ function renderToggleQuem(atual, onChange, extraClass) {
 // ============================================================
 function renderPendencias() {
   const el = screenEl(`
-    <h2 class="screen-title">Contas a Pagar</h2>
+    <h2 class="screen-title">Aguardando pagamento</h2>
     <p class="screen-sub">Mostra o que ainda não foi marcado como pago.</p>
     
     <p class="field-label">Mês</p>
